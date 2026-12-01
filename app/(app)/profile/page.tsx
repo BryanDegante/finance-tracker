@@ -2,7 +2,11 @@ import PersonalInfo from '@/components/Profile/PersonalInfo';
 import { createClient } from '@/utils/supabase/server';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { updateProfileAction, updateEmailAction } from '@/app/actions/profile';
+import {
+	updateProfileAction,
+	updateEmailAction,
+	deleteAccountAction,
+} from '@/app/actions/profile';
 import EmailAddress from '@/components/Profile/EmailAddress';
 import DeleteAccount from '@/components/Profile/DeleteAccount';
 
@@ -52,7 +56,10 @@ export default async function Profile() {
 					onSave={updateProfileAction}
 				/>
 				<EmailAddress emailAddress={email} onSave={updateEmailAction} />
-				<DeleteAccount userEmail={email} />
+				<DeleteAccount
+					userEmail={email}
+					onDeleteAccount={deleteAccountAction}
+				/>
 			</div>
 		</main>
   );
