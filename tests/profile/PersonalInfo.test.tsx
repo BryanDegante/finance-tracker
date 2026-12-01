@@ -1,254 +1,336 @@
-
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import PersonalInfo from '@/components/Profile/PersonalInfo';
 
 describe('PersonalInfo', () => {
-  const mockOnSave = vi.fn().mockResolvedValue(undefined);
-
-  const defaultProps = {
-    fullName: 'Bryan Degante',
-    displayName: 'Bryan',
-    onSave: mockOnSave,
-  };
+	const mockOnSave = vi.fn().mockResolvedValue(undefined);
+
+	const defaultProps = {
+		fullName: 'Bryan Degante',
+		displayName: 'Bryan',
+		onSave: mockOnSave,
+	};
+
+	beforeEach(() => {
+		vi.clearAllMocks();
+	});
+
+	describe('Rendering', () => {
+		it('displays the profile information passed through props', () => {
+			render(<PersonalInfo {...defaultProps} />);
+
+			expect(screen.getByText('Bryan Degante')).toBeInTheDocument();
+			expect(screen.getByText('Bryan')).toBeInTheDocument();
+			expect(
+				screen.getByText('Personal Information'),
+			).toBeInTheDocument();
+			expect(screen.getByText('View mode')).toBeInTheDocument();
+		});
+
+		it('starts in view mode', () => {
+			render(<PersonalInfo {...defaultProps} />);
+
+			expect(
+				screen.getByRole('button', { name: 'Edit' }),
+			).toBeInTheDocument();
+			expect(
+				screen.queryByLabelText('Full Name'),
+			).not.toBeInTheDocument();
+		});
+
+		it('updates displayed values when props change outside edit mode', async () => {
+			const { rerender } = render(<PersonalInfo {...defaultProps} />);
+
+			rerender(
+				<PersonalInfo
+					{...defaultProps}
+					fullName="Updated Name"
+					displayName="Updated Display"
+				/>,
+			);
+
+			await waitFor(() => {
+				expect(screen.getByText('Updated Name')).toBeInTheDocument();
+				expect(screen.getByText('Updated Display')).toBeInTheDocument();
+			});
+		});
+	});
+
+	describe('Editing', () => {
+		it('enters edit mode when Edit is clicked', () => {
+			render(<PersonalInfo {...defaultProps} />);
+
+			fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+
+			expect(screen.getByText('Edit mode')).toBeInTheDocument();
+			expect(screen.getByLabelText('Full Name')).toHaveValue(
+				'Bryan Degante',
+			);
+			expect(screen.getByLabelText('Display Name')).toHaveValue('Bryan');
+		});
+
+		it('allows the user to update both names', () => {
+			render(<PersonalInfo {...defaultProps} />);
 
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
+			fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
 
-  // Initial rendering
-  describe('Rendering', () => {
-    it('displays the profile information passed through props', () => {
-      render(<PersonalInfo {...defaultProps} />);
+			fireEvent.change(screen.getByLabelText('Full Name'), {
+				target: { value: 'New Full Name' },
+			});
 
-      expect(screen.getByText('Bryan Degante')).toBeInTheDocument();
-      expect(screen.getByText('Bryan')).toBeInTheDocument();
-      expect(screen.getByText('Personal Information')).toBeInTheDocument();
-    });
+			fireEvent.change(screen.getByLabelText('Display Name'), {
+				target: { value: 'New Display Name' },
+			});
 
-    it('starts in view mode', () => {
-      render(<PersonalInfo {...defaultProps} />);
+			expect(screen.getByLabelText('Full Name')).toHaveValue(
+				'New Full Name',
+			);
+			expect(screen.getByLabelText('Display Name')).toHaveValue(
+				'New Display Name',
+			);
+		});
+
+		it('restores the original values when Cancel is clicked', () => {
+			render(<PersonalInfo {...defaultProps} />);
+
+			fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
 
-      expect(screen.getByText('view mode')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument();
-    });
+			fireEvent.change(screen.getByLabelText('Full Name'), {
+				target: { value: 'Changed Name' },
+			});
 
-    it('updates displayed values when props change outside edit mode', async () => {
-      const { rerender } = render(<PersonalInfo {...defaultProps} />);
+			fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+			expect(screen.getByText('Bryan Degante')).toBeInTheDocument();
+			expect(screen.getByText('View mode')).toBeInTheDocument();
+		});
+	});
 
-      rerender(
-        <PersonalInfo
-          {...defaultProps}
-          fullName="Updated Name"
-          displayName="Updated Display"
-        />
-      );
+	describe('Validation', () => {
+		it('displays an error when full name is empty', () => {
+			render(<PersonalInfo {...defaultProps} />);
 
-      await waitFor(() => {
-        expect(screen.getByText('Updated Name')).toBeInTheDocument();
-        expect(screen.getByText('Updated Display')).toBeInTheDocument();
-      });
-    });
-  });
+			fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
 
-  // Editing
-  describe('Editing', () => {
-    it('enters edit mode when Edit is clicked', () => {
-      render(<PersonalInfo {...defaultProps} />);
+			fireEvent.change(screen.getByLabelText('Full Name'), {
+				target: { value: '   ' },
+			});
 
-      fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+			fireEvent.click(
+				screen.getByRole('button', { name: 'Save Changes' }),
+			);
 
-      expect(screen.getByText('edit mode')).toBeInTheDocument();
-      expect(screen.getByLabelText('Full Name')).toHaveValue('Bryan Degante');
-      expect(screen.getByLabelText('Display Name')).toHaveValue('Bryan');
-    });
+			expect(screen.getByRole('alert')).toHaveTextContent(
+				'Full name is required.',
+			);
 
-    it('allows the user to update both names', () => {
-      render(<PersonalInfo {...defaultProps} />);
+			expect(mockOnSave).not.toHaveBeenCalled();
+			expect(screen.getByText('Edit mode')).toBeInTheDocument();
+		});
 
-      fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+		it('rejects a full name longer than 60 characters', () => {
+			render(<PersonalInfo {...defaultProps} />);
 
-      fireEvent.change(screen.getByLabelText('Full Name'), {
-        target: { value: 'New Full Name' },
-      });
+			fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
 
-      fireEvent.change(screen.getByLabelText('Display Name'), {
-        target: { value: 'New Display Name' },
-      });
+			fireEvent.change(screen.getByLabelText('Full Name'), {
+				target: { value: 'A'.repeat(61) },
+			});
 
-      expect(screen.getByLabelText('Full Name')).toHaveValue('New Full Name');
-      expect(screen.getByLabelText('Display Name')).toHaveValue('New Display Name');
-    });
+			fireEvent.click(
+				screen.getByRole('button', { name: 'Save Changes' }),
+			);
 
-    it('restores the original values when Cancel is clicked', () => {
-      render(<PersonalInfo {...defaultProps} />);
+			expect(screen.getByRole('alert')).toHaveTextContent(
+				'Full name must be 60 characters or fewer.',
+			);
 
-      fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+			expect(mockOnSave).not.toHaveBeenCalled();
+		});
 
-      fireEvent.change(screen.getByLabelText('Full Name'), {
-        target: { value: 'Changed Name' },
-      });
+		it('rejects a display name longer than 60 characters', () => {
+			render(<PersonalInfo {...defaultProps} />);
 
-      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+			fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
 
-      expect(screen.getByText('Bryan Degante')).toBeInTheDocument();
-      expect(screen.getByText('view mode')).toBeInTheDocument();
-    });
-  });
+			fireEvent.change(screen.getByLabelText('Display Name'), {
+				target: { value: 'A'.repeat(61) },
+			});
 
-  // Validation
-  describe('Validation', () => {
-    it('displays an error when full name is empty', () => {
-      render(<PersonalInfo {...defaultProps} />);
+			fireEvent.click(
+				screen.getByRole('button', { name: 'Save Changes' }),
+			);
 
-      fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+			expect(screen.getByRole('alert')).toHaveTextContent(
+				'Display name must be 60 characters or fewer.',
+			);
 
-      fireEvent.change(screen.getByLabelText('Full Name'), {
-        target: { value: '   ' },
-      });
+			expect(mockOnSave).not.toHaveBeenCalled();
+		});
 
-      fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+		it('allows an empty display name', async () => {
+			render(<PersonalInfo {...defaultProps} />);
 
-      expect(screen.getByRole('alert')).toHaveTextContent(
-        'Full name is required.'
-      );
+			fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
 
-      expect(mockOnSave).not.toHaveBeenCalled();
-      expect(screen.getByText('edit mode')).toBeInTheDocument();
-    });
+			fireEvent.change(screen.getByLabelText('Display Name'), {
+				target: { value: '' },
+			});
 
-    it('allows an empty display name', async () => {
-      render(<PersonalInfo {...defaultProps} />);
+			fireEvent.click(
+				screen.getByRole('button', { name: 'Save Changes' }),
+			);
 
-      fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+			await waitFor(() => {
+				expect(mockOnSave).toHaveBeenCalledWith({
+					fullName: 'Bryan Degante',
+					displayName: '',
+				});
+			});
+		});
 
-      fireEvent.change(screen.getByLabelText('Display Name'), {
-        target: { value: '' },
-      });
+		it('clears the validation error when the user changes an input', () => {
+			render(<PersonalInfo {...defaultProps} />);
 
-      fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+			fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
 
-      await waitFor(() => {
-        expect(mockOnSave).toHaveBeenCalledWith({
-          fullName: 'Bryan Degante',
-          displayName: '',
-        });
-      });
-    });
+			fireEvent.change(screen.getByLabelText('Full Name'), {
+				target: { value: '' },
+			});
 
-    it('clears the validation error when the user changes an input', () => {
-      render(<PersonalInfo {...defaultProps} />);
+			fireEvent.click(
+				screen.getByRole('button', { name: 'Save Changes' }),
+			);
 
-      fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+			expect(screen.getByRole('alert')).toBeInTheDocument();
 
-      fireEvent.change(screen.getByLabelText('Full Name'), {
-        target: { value: '' },
-      });
+			fireEvent.change(screen.getByLabelText('Full Name'), {
+				target: { value: 'Bryan Degante' },
+			});
 
-      fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+			expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+		});
 
-      expect(screen.getByRole('alert')).toBeInTheDocument();
+		it('shows an error when saving is unavailable', () => {
+			render(
+				<PersonalInfo fullName="Bryan Degante" displayName="Bryan" />,
+			);
 
-      fireEvent.change(screen.getByLabelText('Full Name'), {
-        target: { value: 'Bryan Degante' },
-      });
+			fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+			fireEvent.click(
+				screen.getByRole('button', { name: 'Save Changes' }),
+			);
 
-      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    });
-  });
+			expect(screen.getByRole('alert')).toHaveTextContent(
+				'Saving is currently unavailable. Please try again later.',
+			);
+		});
+	});
 
-  // Saving
-  describe('Saving', () => {
-    it('trims whitespace before passing values to onSave', async () => {
-      render(<PersonalInfo {...defaultProps} />);
+	describe('Saving', () => {
+		it('trims whitespace before passing values to onSave', async () => {
+			render(<PersonalInfo {...defaultProps} />);
 
-      fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+			fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
 
-      fireEvent.change(screen.getByLabelText('Full Name'), {
-        target: { value: '  Bryan Degante  ' },
-      });
+			fireEvent.change(screen.getByLabelText('Full Name'), {
+				target: { value: '  Bryan Degante  ' },
+			});
 
-      fireEvent.change(screen.getByLabelText('Display Name'), {
-        target: { value: '  Bryan  ' },
-      });
+			fireEvent.change(screen.getByLabelText('Display Name'), {
+				target: { value: '  Bryan  ' },
+			});
 
-      fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+			fireEvent.click(
+				screen.getByRole('button', { name: 'Save Changes' }),
+			);
 
-      await waitFor(() => {
-        expect(mockOnSave).toHaveBeenCalledWith({
-          fullName: 'Bryan Degante',
-          displayName: 'Bryan',
-        });
-      });
-    });
+			await waitFor(() => {
+				expect(mockOnSave).toHaveBeenCalledWith({
+					fullName: 'Bryan Degante',
+					displayName: 'Bryan',
+				});
+			});
+		});
 
-    it('exits edit mode after a successful save', async () => {
-      render(<PersonalInfo {...defaultProps} />);
+		it('exits edit mode after a successful save', async () => {
+			render(<PersonalInfo {...defaultProps} />);
 
-      fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+			fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
 
-      fireEvent.change(screen.getByLabelText('Full Name'), {
-        target: { value: 'Updated Name' },
-      });
+			fireEvent.change(screen.getByLabelText('Full Name'), {
+				target: { value: 'Updated Name' },
+			});
 
-      fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+			fireEvent.click(
+				screen.getByRole('button', { name: 'Save Changes' }),
+			);
 
-      await waitFor(() => {
-        expect(screen.getByText('Updated Name')).toBeInTheDocument();
-        expect(screen.getByText('view mode')).toBeInTheDocument();
-      });
-    });
+			await waitFor(() => {
+				expect(screen.getByText('Updated Name')).toBeInTheDocument();
+				expect(screen.getByText('View mode')).toBeInTheDocument();
+			});
+		});
 
-    it('displays an error and stays in edit mode when saving fails', async () => {
-      mockOnSave.mockRejectedValueOnce(new Error('Database error'));
+		it('displays an error and stays in edit mode when saving fails', async () => {
+			mockOnSave.mockRejectedValueOnce(new Error('Database error'));
 
-      render(<PersonalInfo {...defaultProps} />);
+			render(<PersonalInfo {...defaultProps} />);
 
-      fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+			fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
 
-      fireEvent.change(screen.getByLabelText('Full Name'), {
-        target: { value: 'Updated Name' },
-      });
+			fireEvent.change(screen.getByLabelText('Full Name'), {
+				target: { value: 'Updated Name' },
+			});
 
-      fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+			fireEvent.click(
+				screen.getByRole('button', { name: 'Save Changes' }),
+			);
 
-      expect(await screen.findByRole('alert')).toHaveTextContent(
-        'Unable to save your changes. Please try again.'
-      );
+			expect(await screen.findByRole('alert')).toHaveTextContent(
+				'Unable to save your changes. Please try again.',
+			);
 
-      expect(screen.getByText('edit mode')).toBeInTheDocument();
-      expect(screen.getByLabelText('Full Name')).toHaveValue('Updated Name');
-    });
+			expect(screen.getByText('Edit mode')).toBeInTheDocument();
+			expect(screen.getByLabelText('Full Name')).toHaveValue(
+				'Updated Name',
+			);
+		});
 
-    it('disables controls while saving', async () => {
-      let resolveSave!: () => void;
+		it('disables controls while saving', async () => {
+			let resolveSave!: () => void;
 
-      const pendingSave = new Promise<void>((resolve) => {
-        resolveSave = resolve;
-      });
+			const pendingSave = new Promise<void>((resolve) => {
+				resolveSave = resolve;
+			});
 
-      mockOnSave.mockReturnValueOnce(pendingSave);
+			mockOnSave.mockReturnValueOnce(pendingSave);
 
-      render(<PersonalInfo {...defaultProps} />);
+			render(<PersonalInfo {...defaultProps} />);
 
-      fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+			fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+			fireEvent.click(
+				screen.getByRole('button', { name: 'Save Changes' }),
+			);
 
-      fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+			expect(
+				screen.getByRole('button', { name: 'Saving...' }),
+			).toBeDisabled();
+			expect(
+				screen.getByRole('button', { name: 'Cancel' }),
+			).toBeDisabled();
+			expect(screen.getByLabelText('Full Name')).toBeDisabled();
 
-      expect(screen.getByRole('button', { name: 'Saving...' })).toBeDisabled();
-      expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
-      expect(screen.getByLabelText('Full Name')).toBeDisabled();
+			expect(screen.getByRole('status')).toHaveTextContent(
+				'Saving your profile...',
+			);
 
-      expect(screen.getByRole('status')).toHaveTextContent(
-        'Saving your profile...'
-      );
+			resolveSave();
 
-      resolveSave();
-
-      await waitFor(() => {
-        expect(screen.getByText('view mode')).toBeInTheDocument();
-      });
-    });
-  });
+			await waitFor(() => {
+				expect(screen.getByText('View mode')).toBeInTheDocument();
+			});
+		});
+	});
 });

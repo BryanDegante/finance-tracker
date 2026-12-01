@@ -4,6 +4,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { updateProfileAction, updateEmailAction } from '@/app/actions/profile';
 import EmailAddress from '@/components/Profile/EmailAddress';
+import DeleteAccount from '@/components/Profile/DeleteAccount';
 
 export default async function Profile() {
   const cookieStore = await cookies();
@@ -40,18 +41,19 @@ export default async function Profile() {
   const email = user.email ?? '';
 
   return (
-    <main className='min-h-screen p-4 sm:p-6 '>
-      <div className='max-w-6xl w-full mx-auto'>
-        <h1 className='font-nunito-titles text-2xl font-bold text-text-primary'>
-          Profile
-        </h1>
-        <PersonalInfo
-          fullName={fullName}
-          displayName={displayName}
-          onSave={updateProfileAction}
-        />
-        <EmailAddress emailAddress={email} onSave={updateEmailAction} />
-      </div>
-    </main>
+		<main className="min-h-screen p-4 sm:p-6 ">
+			<div className="max-w-6xl w-full mx-auto">
+				<h1 className="font-nunito-titles text-2xl font-bold text-text-primary">
+					Profile
+				</h1>
+				<PersonalInfo
+					fullName={fullName}
+					displayName={displayName}
+					onSave={updateProfileAction}
+				/>
+				<EmailAddress emailAddress={email} onSave={updateEmailAction} />
+				<DeleteAccount userEmail={email} />
+			</div>
+		</main>
   );
 }

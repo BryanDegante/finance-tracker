@@ -1,365 +1,508 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import EmailAddress from '@/components/Profile/EmailAddress';
 
 describe('EmailAddress', () => {
-  const initialEmail = 'user@example.com';
-  const mockOnSave = vi.fn().mockResolvedValue(undefined);
+	const initialEmail = 'user@example.com';
+	const mockOnSave = vi.fn().mockResolvedValue(undefined);
 
-  beforeEach(() => {
-    mockOnSave.mockReset();
-    mockOnSave.mockResolvedValue(undefined);
-  });
+	beforeEach(() => {
+		mockOnSave.mockReset();
+		mockOnSave.mockResolvedValue(undefined);
+	});
 
-  const renderEmailAddress = () =>
-    render(<EmailAddress emailAddress={initialEmail} onSave={mockOnSave} />);
+	const renderEmailAddress = () =>
+		render(
+			<EmailAddress emailAddress={initialEmail} onSave={mockOnSave} />,
+		);
 
-  it('renders the Email Address heading', () => {
-    renderEmailAddress();
+	describe('Rendering', () => {
+		it('renders the Email Address heading and description', () => {
+			renderEmailAddress();
 
-    expect(
-      screen.getByRole('heading', { name: /email address/i }),
-    ).toBeInTheDocument();
-  });
+			expect(
+				screen.getByRole('heading', { name: 'Email Address' }),
+			).toBeInTheDocument();
 
-  it('displays the initial email address', () => {
-    renderEmailAddress();
+			expect(
+				screen.getByText(
+					'Manage the email address associated with your account.',
+				),
+			).toBeInTheDocument();
+		});
 
-    expect(screen.getByText(initialEmail)).toBeInTheDocument();
-  });
+		it('displays the initial email address', () => {
+			renderEmailAddress();
 
-  it('starts in view mode', () => {
-    renderEmailAddress();
+			expect(screen.getByText(initialEmail)).toBeInTheDocument();
+			expect(screen.getByText('Current email')).toBeInTheDocument();
+		});
 
-    expect(screen.getByText('view mode')).toBeInTheDocument();
-    expect(screen.queryByLabelText('Email')).not.toBeInTheDocument();
-  });
+		it('starts in view mode', () => {
+			renderEmailAddress();
 
-  it('does not display the email input until Edit is clicked', () => {
-    renderEmailAddress();
+			expect(
+				screen.getByRole('button', { name: 'Edit' }),
+			).toBeInTheDocument();
+			expect(screen.queryByLabelText('Email')).not.toBeInTheDocument();
+		});
 
-    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
-  });
+		it('does not display the email input until Edit is clicked', () => {
+			renderEmailAddress();
 
-  it('switches to edit mode when Edit is clicked', async () => {
-    const user = userEvent.setup();
+			expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+		});
+	});
 
-    renderEmailAddress();
+	describe('Editing', () => {
+		it('opens edit mode when Edit is clicked', async () => {
+			const user = userEvent.setup();
 
-    await user.click(screen.getByRole('button', { name: 'Edit' }));
+			renderEmailAddress();
 
-    expect(screen.getByText('edit mode')).toBeInTheDocument();
-    expect(screen.getByRole('textbox')).toBeInTheDocument();
-  });
+			await user.click(screen.getByRole('button', { name: 'Edit' }));
 
-  it('populates the input with the current email', async () => {
-    const user = userEvent.setup();
+			expect(screen.getByLabelText('Email')).toBeInTheDocument();
+			expect(
+				screen.getByRole('button', { name: 'Cancel' }),
+			).toBeInTheDocument();
+			expect(
+				screen.getByRole('button', { name: 'Save Changes' }),
+			).toBeInTheDocument();
+		});
 
-    renderEmailAddress();
+		it('populates the input with the current email', async () => {
+			const user = userEvent.setup();
 
-    await user.click(screen.getByRole('button', { name: 'Edit' }));
+			renderEmailAddress();
 
-    expect(screen.getByRole('textbox')).toHaveValue(initialEmail);
-  });
+			await user.click(screen.getByRole('button', { name: 'Edit' }));
 
-  it('updates the input when the user changes the email', async () => {
-    const user = userEvent.setup();
+			expect(screen.getByLabelText('Email')).toHaveValue(initialEmail);
+		});
 
-    renderEmailAddress();
+		it('updates the input when the user changes the email', async () => {
+			const user = userEvent.setup();
 
-    await user.click(screen.getByRole('button', { name: 'Edit' }));
+			renderEmailAddress();
 
-    const input = screen.getByRole('textbox');
+			await user.click(screen.getByRole('button', { name: 'Edit' }));
 
-    await user.clear(input);
-    await user.type(input, 'new@example.com');
+			const input = screen.getByLabelText('Email');
 
-    expect(input).toHaveValue('new@example.com');
-  });
+			await user.clear(input);
+			await user.type(input, 'new@example.com');
 
-  it('restores the original email when Cancel is clicked', async () => {
-    const user = userEvent.setup();
+			expect(input).toHaveValue('new@example.com');
+		});
 
-    renderEmailAddress();
+		it('restores the original email when Cancel is clicked', async () => {
+			const user = userEvent.setup();
 
-    await user.click(screen.getByRole('button', { name: 'Edit' }));
+			renderEmailAddress();
 
-    const input = screen.getByRole('textbox');
+			await user.click(screen.getByRole('button', { name: 'Edit' }));
 
-    await user.clear(input);
-    await user.type(input, 'new@example.com');
+			const input = screen.getByLabelText('Email');
 
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+			await user.clear(input);
+			await user.type(input, 'new@example.com');
 
-    expect(screen.getByText(initialEmail)).toBeInTheDocument();
-    expect(screen.getByText('view mode')).toBeInTheDocument();
-  });
+			await user.click(screen.getByRole('button', { name: 'Cancel' }));
 
-  it('displays an error when saving an empty email', async () => {
-    const user = userEvent.setup();
+			expect(screen.getByText(initialEmail)).toBeInTheDocument();
+			expect(screen.queryByLabelText('Email')).not.toBeInTheDocument();
+		});
+	});
 
-    renderEmailAddress();
+	describe('Validation', () => {
+		it('displays an error when saving an empty email', async () => {
+			const user = userEvent.setup();
 
-    await user.click(screen.getByRole('button', { name: 'Edit' }));
-    await user.clear(screen.getByRole('textbox'));
-    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+			renderEmailAddress();
 
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Email address is required.',
-    );
-    expect(mockOnSave).not.toHaveBeenCalled();
-  });
+			await user.click(screen.getByRole('button', { name: 'Edit' }));
+			await user.clear(screen.getByLabelText('Email'));
+			await user.click(
+				screen.getByRole('button', { name: 'Save Changes' }),
+			);
 
-  it('displays an error when saving an invalid email', async () => {
-    const user = userEvent.setup();
+			expect(screen.getByRole('alert')).toHaveTextContent(
+				'Email address is required.',
+			);
 
-    renderEmailAddress();
+			expect(mockOnSave).not.toHaveBeenCalled();
+		});
 
-    await user.click(screen.getByRole('button', { name: 'Edit' }));
-    await user.clear(screen.getByRole('textbox'));
-    await user.type(screen.getByRole('textbox'), 'invalid-email');
-    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+		it('displays an error when saving an invalid email', async () => {
+			const user = userEvent.setup();
 
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Please enter a valid email address.',
-    );
-    expect(mockOnSave).not.toHaveBeenCalled();
-  });
+			renderEmailAddress();
 
-  it('marks the input as invalid when validation fails', async () => {
-    const user = userEvent.setup();
+			await user.click(screen.getByRole('button', { name: 'Edit' }));
 
-    renderEmailAddress();
+			const input = screen.getByLabelText('Email');
 
-    await user.click(screen.getByRole('button', { name: 'Edit' }));
-    await user.clear(screen.getByRole('textbox'));
-    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+			await user.clear(input);
+			await user.type(input, 'invalid-email');
+			await user.click(
+				screen.getByRole('button', { name: 'Save Changes' }),
+			);
 
-    expect(screen.getByRole('textbox')).toHaveAttribute('aria-invalid', 'true');
-  });
+			expect(screen.getByRole('alert')).toHaveTextContent(
+				'Please enter a valid email address.',
+			);
 
-  it('associates the validation error with the input', async () => {
-    const user = userEvent.setup();
+			expect(mockOnSave).not.toHaveBeenCalled();
+		});
 
-    renderEmailAddress();
+		it('marks the input as invalid when validation fails', async () => {
+			const user = userEvent.setup();
 
-    await user.click(screen.getByRole('button', { name: 'Edit' }));
-    await user.clear(screen.getByRole('textbox'));
-    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+			renderEmailAddress();
 
-    expect(screen.getByRole('textbox')).toHaveAttribute(
-      'aria-describedby',
-      'email-error',
-    );
-  });
+			await user.click(screen.getByRole('button', { name: 'Edit' }));
+			await user.clear(screen.getByLabelText('Email'));
+			await user.click(
+				screen.getByRole('button', { name: 'Save Changes' }),
+			);
 
-  it('clears the validation error when the user changes the input', async () => {
-    const user = userEvent.setup();
+			expect(screen.getByLabelText('Email')).toHaveAttribute(
+				'aria-invalid',
+				'true',
+			);
+		});
 
-    renderEmailAddress();
+		it('associates the validation error with the input', async () => {
+			const user = userEvent.setup();
 
-    await user.click(screen.getByRole('button', { name: 'Edit' }));
-    await user.clear(screen.getByRole('textbox'));
-    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+			renderEmailAddress();
 
-    expect(screen.getByRole('alert')).toBeInTheDocument();
+			await user.click(screen.getByRole('button', { name: 'Edit' }));
+			await user.clear(screen.getByLabelText('Email'));
+			await user.click(
+				screen.getByRole('button', { name: 'Save Changes' }),
+			);
 
-    await user.type(screen.getByRole('textbox'), 'new@example.com');
+			expect(screen.getByLabelText('Email')).toHaveAttribute(
+				'aria-describedby',
+				'email-error',
+			);
+		});
 
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  });
+		it('clears the validation error when the user changes the input', async () => {
+			const user = userEvent.setup();
 
-  it('trims a valid email, calls onSave, and exits edit mode', async () => {
-    const user = userEvent.setup();
+			renderEmailAddress();
 
-    renderEmailAddress();
+			await user.click(screen.getByRole('button', { name: 'Edit' }));
+			await user.clear(screen.getByLabelText('Email'));
+			await user.click(
+				screen.getByRole('button', { name: 'Save Changes' }),
+			);
 
-    await user.click(screen.getByRole('button', { name: 'Edit' }));
+			expect(screen.getByRole('alert')).toBeInTheDocument();
 
-    const input = screen.getByRole('textbox');
+			await user.type(screen.getByLabelText('Email'), 'new@example.com');
 
-    await user.clear(input);
-    await user.type(input, '  new@example.com  ');
+			expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+		});
 
-    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+		it('rejects an email longer than 254 characters', async () => {
+			const user = userEvent.setup();
 
-    expect(mockOnSave).toHaveBeenCalledWith('new@example.com');
+			renderEmailAddress();
 
-    expect(
-      await screen.findByText(
-        'Check your inbox to confirm your new email address.',
-      ),
-    ).toBeInTheDocument();
+			await user.click(screen.getByRole('button', { name: 'Edit' }));
 
-    expect(screen.getByText(initialEmail)).toBeInTheDocument();
-    expect(screen.getByText('view mode')).toBeInTheDocument();
-  });
+			const input = screen.getByLabelText('Email');
+			const longEmail = `${'a'.repeat(245)}@example.com`;
 
-  it('clears validation errors when Cancel is clicked', async () => {
-    const user = userEvent.setup();
+			// Set the value directly to bypass the browser's maxLength restriction.
+			fireEvent.change(input, {
+				target: { value: longEmail },
+			});
 
-    renderEmailAddress();
+			expect(input).toHaveValue(longEmail);
 
-    await user.click(screen.getByRole('button', { name: 'Edit' }));
-    await user.clear(screen.getByRole('textbox'));
-    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+			await user.click(
+				screen.getByRole('button', { name: 'Save Changes' }),
+			);
 
-    expect(screen.getByRole('alert')).toBeInTheDocument();
+			expect(screen.getByRole('alert')).toHaveTextContent(
+				'Email address is too long.',
+			);
 
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+			expect(mockOnSave).not.toHaveBeenCalled();
+		});
 
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  });
+		it('does not call onSave when the email is unchanged', async () => {
+			const user = userEvent.setup();
 
-  it('displays an error when onSave fails', async () => {
-    const user = userEvent.setup();
+			renderEmailAddress();
 
-    mockOnSave.mockRejectedValueOnce(
-      new Error('Unable to update your email. Please try again.'),
-    );
+			await user.click(screen.getByRole('button', { name: 'Edit' }));
+			await user.click(
+				screen.getByRole('button', { name: 'Save Changes' }),
+			);
 
-    renderEmailAddress();
+			expect(mockOnSave).not.toHaveBeenCalled();
+			expect(screen.getByText(initialEmail)).toBeInTheDocument();
+		});
 
-    await user.click(screen.getByRole('button', { name: 'Edit' }));
+		it('treats email addresses as unchanged regardless of letter casing', async () => {
+			const user = userEvent.setup();
 
-    const input = screen.getByRole('textbox');
-    await user.clear(input);
-    await user.type(input, 'new@example.com');
+			renderEmailAddress();
 
-    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+			await user.click(screen.getByRole('button', { name: 'Edit' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Unable to update your email. Please try again.',
-    );
+			const input = screen.getByLabelText('Email');
 
-    expect(screen.getByText('edit mode')).toBeInTheDocument();
-  });
+			await user.clear(input);
+			await user.type(input, 'USER@EXAMPLE.COM');
+			await user.click(
+				screen.getByRole('button', { name: 'Save Changes' }),
+			);
 
-  it('does not show a confirmation message when onSave fails', async () => {
-    const user = userEvent.setup();
+			expect(mockOnSave).not.toHaveBeenCalled();
+		});
 
-    mockOnSave.mockRejectedValueOnce(new Error('Update failed.'));
+		it('clears validation errors when Cancel is clicked', async () => {
+			const user = userEvent.setup();
 
-    renderEmailAddress();
+			renderEmailAddress();
 
-    await user.click(screen.getByRole('button', { name: 'Edit' }));
+			await user.click(screen.getByRole('button', { name: 'Edit' }));
+			await user.clear(screen.getByLabelText('Email'));
+			await user.click(
+				screen.getByRole('button', { name: 'Save Changes' }),
+			);
 
-    const input = screen.getByRole('textbox');
-    await user.clear(input);
-    await user.type(input, 'new@example.com');
+			expect(screen.getByRole('alert')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+			await user.click(screen.getByRole('button', { name: 'Cancel' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Update failed.',
-    );
+			expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+		});
+	});
 
-    expect(
-      screen.queryByText('Check your inbox to confirm your new email address.'),
-    ).not.toBeInTheDocument();
-  });
+	describe('Saving', () => {
+		it('trims a valid email before calling onSave', async () => {
+			const user = userEvent.setup();
 
-  it('shows a saving state while onSave is pending', async () => {
-    const user = userEvent.setup();
+			renderEmailAddress();
 
-    let resolveSave!: () => void;
+			await user.click(screen.getByRole('button', { name: 'Edit' }));
 
-    mockOnSave.mockImplementationOnce(
-      () =>
-        new Promise<void>((resolve) => {
-          resolveSave = resolve;
-        }),
-    );
+			const input = screen.getByLabelText('Email');
 
-    renderEmailAddress();
+			await user.clear(input);
+			await user.type(input, '  new@example.com  ');
+			await user.click(
+				screen.getByRole('button', { name: 'Save Changes' }),
+			);
 
-    await user.click(screen.getByRole('button', { name: 'Edit' }));
+			expect(mockOnSave).toHaveBeenCalledWith('new@example.com');
+		});
 
-    const input = screen.getByRole('textbox');
-    await user.clear(input);
-    await user.type(input, 'new@example.com');
+		it('displays a confirmation message after a successful save', async () => {
+			const user = userEvent.setup();
 
-    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+			renderEmailAddress();
 
-    expect(screen.getByRole('button', { name: /saving/i })).toBeDisabled();
+			await user.click(screen.getByRole('button', { name: 'Edit' }));
 
-    resolveSave();
+			const input = screen.getByLabelText('Email');
 
-    expect(
-      await screen.findByText(
-        'Check your inbox to confirm your new email address.',
-      ),
-    ).toBeInTheDocument();
-  });
+			await user.clear(input);
+			await user.type(input, 'new@example.com');
+			await user.click(
+				screen.getByRole('button', { name: 'Save Changes' }),
+			);
 
-  it('prevents saving an email longer than 254 characters', async () => {
-    const user = userEvent.setup();
+			expect(await screen.findByRole('status')).toHaveTextContent(
+				'Check your inbox to confirm your new email address.',
+			);
+		});
 
-    renderEmailAddress();
+		it('exits edit mode and keeps displaying the original email after a successful save', async () => {
+			const user = userEvent.setup();
 
-    await user.click(screen.getByRole('button', { name: 'Edit' }));
+			renderEmailAddress();
 
-    const input = screen.getByRole('textbox');
-    const longEmail = `${'a'.repeat(245)}@example.com`;
+			await user.click(screen.getByRole('button', { name: 'Edit' }));
 
-    await user.clear(input);
-    await user.type(input, longEmail);
+			const input = screen.getByLabelText('Email');
 
-    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+			await user.clear(input);
+			await user.type(input, 'new@example.com');
+			await user.click(
+				screen.getByRole('button', { name: 'Save Changes' }),
+			);
 
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Email address is too long.',
-    );
+			expect(await screen.findByRole('status')).toBeInTheDocument();
 
-    expect(mockOnSave).not.toHaveBeenCalled();
-  });
+			expect(screen.getByText(initialEmail)).toBeInTheDocument();
+			expect(screen.queryByLabelText('Email')).not.toBeInTheDocument();
+			expect(
+				screen.getByRole('button', { name: 'Edit' }),
+			).toBeInTheDocument();
+		});
 
-  it('does not call onSave when the email is unchanged', async () => {
-    const user = userEvent.setup();
+		it('displays the error returned by onSave and stays in edit mode', async () => {
+			const user = userEvent.setup();
 
-    renderEmailAddress();
+			mockOnSave.mockRejectedValueOnce(
+				new Error('Unable to update your email. Please try again.'),
+			);
 
-    await user.click(screen.getByRole('button', { name: 'Edit' }));
-    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+			renderEmailAddress();
 
-    expect(mockOnSave).not.toHaveBeenCalled();
-  });
+			await user.click(screen.getByRole('button', { name: 'Edit' }));
 
-  it('does not allow repeated submissions while saving', async () => {
-    const user = userEvent.setup();
+			const input = screen.getByLabelText('Email');
 
-    let resolveSave!: () => void;
+			await user.clear(input);
+			await user.type(input, 'new@example.com');
+			await user.click(
+				screen.getByRole('button', { name: 'Save Changes' }),
+			);
 
-    mockOnSave.mockImplementationOnce(
-      () =>
-        new Promise<void>((resolve) => {
-          resolveSave = resolve;
-        }),
-    );
+			expect(await screen.findByRole('alert')).toHaveTextContent(
+				'Unable to update your email. Please try again.',
+			);
 
-    renderEmailAddress();
+			expect(screen.getByLabelText('Email')).toHaveValue(
+				'new@example.com',
+			);
+		});
 
-    await user.click(screen.getByRole('button', { name: 'Edit' }));
+		it('displays a fallback error when onSave rejects with a non-Error value', async () => {
+			const user = userEvent.setup();
 
-    const input = screen.getByRole('textbox');
-    await user.clear(input);
-    await user.type(input, 'new@example.com');
+			mockOnSave.mockRejectedValueOnce('Unexpected failure');
 
-    const saveButton = screen.getByRole('button', {
-      name: 'Save Changes',
-    });
+			renderEmailAddress();
 
-    await user.click(saveButton);
+			await user.click(screen.getByRole('button', { name: 'Edit' }));
 
-    expect(saveButton).toBeDisabled();
+			const input = screen.getByLabelText('Email');
 
-    resolveSave();
+			await user.clear(input);
+			await user.type(input, 'new@example.com');
+			await user.click(
+				screen.getByRole('button', { name: 'Save Changes' }),
+			);
 
-    await screen.findByText(
-      'Check your inbox to confirm your new email address.',
-    );
+			expect(await screen.findByRole('alert')).toHaveTextContent(
+				'Unable to update your email. Please try again.',
+			);
+		});
 
-    expect(mockOnSave).toHaveBeenCalledTimes(1);
-  });
+		it('does not show a confirmation message when onSave fails', async () => {
+			const user = userEvent.setup();
+
+			mockOnSave.mockRejectedValueOnce(new Error('Update failed.'));
+
+			renderEmailAddress();
+
+			await user.click(screen.getByRole('button', { name: 'Edit' }));
+
+			const input = screen.getByLabelText('Email');
+
+			await user.clear(input);
+			await user.type(input, 'new@example.com');
+			await user.click(
+				screen.getByRole('button', { name: 'Save Changes' }),
+			);
+
+			expect(await screen.findByRole('alert')).toHaveTextContent(
+				'Update failed.',
+			);
+
+			expect(
+				screen.queryByText(
+					'Check your inbox to confirm your new email address.',
+				),
+			).not.toBeInTheDocument();
+		});
+
+		it('disables controls while saving', async () => {
+			const user = userEvent.setup();
+
+			let resolveSave!: () => void;
+
+			mockOnSave.mockImplementationOnce(
+				() =>
+					new Promise<void>((resolve) => {
+						resolveSave = resolve;
+					}),
+			);
+
+			renderEmailAddress();
+
+			await user.click(screen.getByRole('button', { name: 'Edit' }));
+
+			const input = screen.getByLabelText('Email');
+
+			await user.clear(input);
+			await user.type(input, 'new@example.com');
+			await user.click(
+				screen.getByRole('button', { name: 'Save Changes' }),
+			);
+
+			expect(
+				screen.getByRole('button', { name: /saving/i }),
+			).toBeDisabled();
+			expect(input).toBeDisabled();
+			expect(
+				screen.getByRole('button', { name: 'Cancel' }),
+			).toBeDisabled();
+
+			resolveSave();
+
+			expect(await screen.findByRole('status')).toHaveTextContent(
+				'Check your inbox to confirm your new email address.',
+			);
+		});
+
+		it('does not allow repeated submissions while saving', async () => {
+			const user = userEvent.setup();
+
+			let resolveSave!: () => void;
+
+			mockOnSave.mockImplementationOnce(
+				() =>
+					new Promise<void>((resolve) => {
+						resolveSave = resolve;
+					}),
+			);
+
+			renderEmailAddress();
+
+			await user.click(screen.getByRole('button', { name: 'Edit' }));
+
+			const input = screen.getByLabelText('Email');
+
+			await user.clear(input);
+			await user.type(input, 'new@example.com');
+
+			await user.click(
+				screen.getByRole('button', { name: 'Save Changes' }),
+			);
+
+			expect(mockOnSave).toHaveBeenCalledTimes(1);
+			expect(
+				screen.getByRole('button', { name: /saving/i }),
+			).toBeDisabled();
+
+			resolveSave();
+
+			await screen.findByRole('status');
+
+			expect(mockOnSave).toHaveBeenCalledTimes(1);
+		});
+	});
 });
