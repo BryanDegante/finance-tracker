@@ -1,17 +1,14 @@
-SELECT
-    conname AS constraint_name,
-    conrelid::regclass AS child_table,
-    confrelid::regclass AS parent_table,
-    CASE confdeltype
-        WHEN 'a' THEN 'NO ACTION'
-        WHEN 'r' THEN 'RESTRICT'
-        WHEN 'c' THEN 'CASCADE'
-        WHEN 'n' THEN 'SET NULL'
-        WHEN 'd' THEN 'SET DEFAULT'
-    END AS delete_rule
-FROM pg_constraint
-WHERE contype = 'f'
-  AND conrelid IN (
-      'public.profiles'::regclass,
-      'public.accounts'::regclass
-  );
+INSERT INTO public.accounts (
+    user_id,
+    name,
+    account_type,
+    initial_balance,
+    actual_balance
+)
+VALUES (
+    'fa351575-1549-4eca-b76e-828716c3ca1e',
+    'Account Limit Test',
+    'checking',
+    0,
+    0
+);

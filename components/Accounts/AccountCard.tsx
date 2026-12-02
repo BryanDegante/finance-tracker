@@ -4,14 +4,14 @@ import { MdOutlineSavings } from 'react-icons/md';
 type AccountCardProps = {
 	type: 'checking' | 'savings';
 	name: string;
-	initialBalance: number;
+	accountBalance: number;
 	currencyFormatter: Intl.NumberFormat;
 };
 
 export default function AccountCard({
 	type,
 	name,
-	initialBalance,
+	accountBalance,
 	currencyFormatter,
 }: AccountCardProps) {
 	return (
@@ -35,14 +35,14 @@ export default function AccountCard({
 					<p className="font-semibold text-base sm:text-lg text-text-primary truncate">
 						{name}
 					</p>
-					<p className="font-medium text-text-secondary text-sm sm:text-base capitalize">
+					<p className="font-medium text-text-secondary text-sm capitalize">
 						{type}
 					</p>
 				</div>
 			</div>
 
 			<p className="font-semibold text-text-primary text-base sm:text-xl whitespace-nowrap tabular-nums">
-				{currencyFormatter.format(initialBalance)}
+				{currencyFormatter.format(accountBalance)}
 			</p>
 		</div>
 	);

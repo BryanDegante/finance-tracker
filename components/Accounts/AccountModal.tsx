@@ -5,42 +5,150 @@ import {
 	useEffect,
 	useRef,
 	useState,
+	type FormEvent,
 	type KeyboardEvent,
-	type SyntheticEvent,
 } from 'react';
+import { useGSAP } from '@gsap/react';
 import { createPortal } from 'react-dom';
+import gsap from 'gsap';
 import { FaCheck } from 'react-icons/fa6';
+import { createAccount } from '@/app/actions/accounts';
 
 type AccountType = 'checking' | 'savings';
 
 type AccountModalProps = {
 	onClose: () => void;
+	onSuccess: () => void;
 };
 
-export default function AccountModal({ onClose }: AccountModalProps) {
+export default function AccountModal({
+	onClose,
+	onSuccess,
+}: AccountModalProps) {
 	const [accountType, setAccountType] = useState<AccountType>('checking');
 	const [name, setName] = useState('');
 	const [initialBalance, setInitialBalance] = useState('');
 	const [error, setError] = useState('');
+	const [isSubmitting, setIsSubmitting] = useState(false);
+	const [isClosing, setIsClosing] = useState(false);
 
+	const backdropRef = useRef<HTMLDivElement>(null);
 	const dialogRef = useRef<HTMLDivElement>(null);
+	const isClosingRef = useRef(false);
 
-	const handleClose = useCallback(() => {
-		onClose();
-	}, [onClose]);
+	const isBusy = isSubmitting || isClosing;
 
+	// Close modal with GSAP timeline.
+	const handleClose = useCallback(
+		(afterClose?: () => void) => {
+			if (isClosingRef.current) return;
+
+			isClosingRef.current = true;
+			setIsClosing(true);
+
+			const backdrop = backdropRef.current;
+			const dialog = dialogRef.current;
+			const finishClose = afterClose ?? onClose;
+
+			if (!backdrop || !dialog) {
+				finishClose();
+				return;
+			}
+
+			const timeline = gsap.timeline({
+				onComplete: finishClose,
+			});
+
+			timeline
+				.to(
+					dialog,
+					{
+						opacity: 0,
+						y: 12,
+						scale: 0.97,
+						duration: 0.18,
+						ease: 'power2.in',
+					},
+					0,
+				)
+				.to(
+					backdrop,
+					{
+						opacity: 0,
+						duration: 0.18,
+						ease: 'power2.in',
+					},
+					0,
+				);
+		},
+		[onClose],
+	);
+
+	// Entrance animation.
+	useGSAP(
+		() => {
+			gsap.fromTo(
+				backdropRef.current,
+				{ opacity: 0 },
+				{
+					opacity: 1,
+					duration: 0.22,
+					ease: 'power2.out',
+				},
+			);
+
+			gsap.fromTo(
+				dialogRef.current,
+				{
+					opacity: 0,
+					y: 18,
+					scale: 0.96,
+					transformOrigin: '50% 50%',
+				},
+				{
+					opacity: 1,
+					y: 0,
+					scale: 1,
+					duration: 0.28,
+					ease: 'power3.out',
+					clearProps: 'transform',
+				},
+			);
+
+			gsap.fromTo(
+				'[data-modal-stagger]',
+				{ opacity: 0, y: 10 },
+				{
+					opacity: 1,
+					y: 0,
+					duration: 0.24,
+					stagger: 0.05,
+					delay: 0.06,
+					ease: 'power2.out',
+					clearProps: 'transform',
+				},
+			);
+		},
+		{ scope: dialogRef },
+	);
+
+	// Focus and Escape handling.
 	useEffect(() => {
 		const previousFocus = document.activeElement as HTMLElement | null;
 		const dialog = dialogRef.current;
 
-		const firstInput = dialog?.querySelector<HTMLElement>(
-			'input:not([type="radio"])',
-		);
+		const focusTimer = requestAnimationFrame(() => {
+			if (isClosingRef.current) return;
 
-		firstInput?.focus();
+			const firstInput = dialog?.querySelector<HTMLElement>(
+				'input:not([type="radio"])',
+			);
+
+			firstInput?.focus();
+		});
 
 		function handleEscape(e: globalThis.KeyboardEvent) {
-			if (e.key === 'Escape') {
+			if (e.key === 'Escape' && !isSubmitting) {
 				handleClose();
 			}
 		}
@@ -48,13 +156,18 @@ export default function AccountModal({ onClose }: AccountModalProps) {
 		document.addEventListener('keydown', handleEscape);
 
 		return () => {
+			cancelAnimationFrame(focusTimer);
 			document.removeEventListener('keydown', handleEscape);
-			previousFocus?.focus();
-		};
-	}, [handleClose]);
 
+			if (previousFocus?.isConnected) {
+				previousFocus.focus();
+			}
+		};
+	}, [handleClose, isSubmitting]);
+
+	// Keyboard focus trap.
 	function handleKeyDown(e: KeyboardEvent<HTMLDivElement>) {
-		if (e.key !== 'Tab') return;
+		if (isBusy || e.key !== 'Tab') return;
 
 		const focusableElements =
 			dialogRef.current?.querySelectorAll<HTMLElement>(
@@ -75,45 +188,68 @@ export default function AccountModal({ onClose }: AccountModalProps) {
 		}
 	}
 
-	function handleSubmit(e: SyntheticEvent<HTMLFormElement>) {
+	// Form submission.
+	async function handleSubmit(e: FormEvent<HTMLFormElement>) {
 		e.preventDefault();
+
+		if (isBusy) return;
+
 		setError('');
 
 		const trimmedName = name.trim();
-		const balance = Number(initialBalance);
 
 		if (!trimmedName) {
 			setError('Please enter an account name.');
 			return;
 		}
 
-		if (!Number.isFinite(balance)) {
-			setError('Please enter a valid balance.');
+		if (trimmedName.length > 60) {
+			setError('Account names must be 60 characters or fewer.');
 			return;
 		}
 
-		// Temporary: Connect this to your Server Action later.
-		console.log({
-			account_type: accountType,
+		if (!initialBalance || !/^\d+(\.\d{1,2})?$/.test(initialBalance)) {
+			setError(
+				'Enter a valid nonnegative balance with up to two decimal places.',
+			);
+			return;
+		}
+
+		setIsSubmitting(true);
+
+		const result = await createAccount({
 			name: trimmedName,
-			initial_balance: balance,
+			accountType,
+			initialBalance,
 		});
 
-		handleClose();
+		if (!result.success) {
+			setError(result.error);
+			setIsSubmitting(false);
+			return;
+		}
+
+		// Close the modal, then notify AddAccount of success.
+		handleClose(onSuccess);
 	}
 
 	if (typeof document === 'undefined') return null;
 
 	return createPortal(
 		<div
+			ref={backdropRef}
+			inert={isBusy}
 			className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-			onClick={handleClose}
+			onClick={() => {
+				if (!isBusy) handleClose();
+			}}
 		>
 			<div
 				ref={dialogRef}
 				role="dialog"
 				aria-modal="true"
 				aria-labelledby="add-account-title"
+				aria-busy={isBusy}
 				tabIndex={-1}
 				onClick={(e) => e.stopPropagation()}
 				onKeyDown={handleKeyDown}
@@ -124,7 +260,10 @@ export default function AccountModal({ onClose }: AccountModalProps) {
 				"
 			>
 				{/* Modal Header */}
-				<div className="flex items-center justify-between">
+				<div
+					data-modal-stagger
+					className="flex items-center justify-between"
+				>
 					<h2
 						id="add-account-title"
 						className="text-xl font-bold text-text-primary"
@@ -134,7 +273,8 @@ export default function AccountModal({ onClose }: AccountModalProps) {
 
 					<button
 						type="button"
-						onClick={handleClose}
+						onClick={() => handleClose()}
+						disabled={isBusy}
 						aria-label="Close modal"
 						className="
 							flex h-10 w-10 items-center justify-center rounded-full
@@ -142,6 +282,7 @@ export default function AccountModal({ onClose }: AccountModalProps) {
 							hover:bg-card-muted hover:text-text-primary cursor-pointer
 							focus-visible:outline-none focus-visible:ring-2
 							focus-visible:ring-primary
+							disabled:cursor-not-allowed disabled:opacity-60
 						"
 					>
 						✕
@@ -151,7 +292,7 @@ export default function AccountModal({ onClose }: AccountModalProps) {
 				{/* Account Form */}
 				<form onSubmit={handleSubmit} className="mt-5 space-y-4">
 					{/* Account Type */}
-					<fieldset>
+					<fieldset data-modal-stagger disabled={isBusy}>
 						<legend className="mb-2 block text-xs font-semibold uppercase tracking-wider text-text-muted">
 							Account Type
 						</legend>
@@ -182,7 +323,7 @@ export default function AccountModal({ onClose }: AccountModalProps) {
 											onChange={() =>
 												setAccountType(type)
 											}
-											className="sr-only"
+											className="peer sr-only"
 										/>
 
 										<span
@@ -190,6 +331,10 @@ export default function AccountModal({ onClose }: AccountModalProps) {
 											className={`
 												flex h-4 w-4 items-center justify-center
 												rounded-full border text-[10px]
+												peer-focus-visible:ring-2
+												peer-focus-visible:ring-primary
+												peer-focus-visible:ring-offset-2
+												peer-focus-visible:ring-offset-card
 												${
 													isChecked
 														? 'border-text-on-primary bg-text-on-primary text-secondary'
@@ -208,7 +353,7 @@ export default function AccountModal({ onClose }: AccountModalProps) {
 					</fieldset>
 
 					{/* Account Name */}
-					<div>
+					<div data-modal-stagger>
 						<label
 							htmlFor="account-name"
 							className="mb-2 block text-xs font-semibold uppercase tracking-wider text-text-muted"
@@ -221,6 +366,7 @@ export default function AccountModal({ onClose }: AccountModalProps) {
 							type="text"
 							required
 							maxLength={60}
+							disabled={isBusy}
 							value={name}
 							onChange={(e) => {
 								setName(e.target.value);
@@ -233,12 +379,13 @@ export default function AccountModal({ onClose }: AccountModalProps) {
 								placeholder:text-text-muted
 								focus:border-primary focus:outline-none
 								focus-visible:ring-2 focus-visible:ring-primary
+								disabled:opacity-60
 							"
 						/>
 					</div>
 
 					{/* Initial Balance */}
-					<div>
+					<div data-modal-stagger>
 						<label
 							htmlFor="account-balance"
 							className="mb-2 block text-xs font-semibold uppercase tracking-wider text-text-muted"
@@ -260,9 +407,12 @@ export default function AccountModal({ onClose }: AccountModalProps) {
 							<input
 								id="account-balance"
 								type="number"
+								min="0"
+								max="9999999999.99"
 								step="0.01"
 								required
 								inputMode="decimal"
+								disabled={isBusy}
 								value={initialBalance}
 								onChange={(e) => {
 									setInitialBalance(e.target.value);
@@ -276,6 +426,7 @@ export default function AccountModal({ onClose }: AccountModalProps) {
 									placeholder:text-text-muted
 									focus:border-primary focus:outline-none
 									focus-visible:ring-2 focus-visible:ring-primary
+									disabled:opacity-60
 								"
 							/>
 						</div>
@@ -289,10 +440,14 @@ export default function AccountModal({ onClose }: AccountModalProps) {
 					)}
 
 					{/* Actions */}
-					<div className="flex flex-wrap justify-end gap-2 pt-2">
+					<div
+						data-modal-stagger
+						className="flex flex-wrap justify-end gap-2 pt-2"
+					>
 						<button
 							type="button"
-							onClick={handleClose}
+							onClick={() => handleClose()}
+							disabled={isBusy}
 							className="
 								min-h-11 cursor-pointer rounded-cozy-sm border border-border
 								px-4 py-2 text-sm font-medium text-text-secondary
@@ -300,6 +455,7 @@ export default function AccountModal({ onClose }: AccountModalProps) {
 								hover:text-text-primary hover:border-border-hover
 								focus-visible:outline-none focus-visible:ring-2
 								focus-visible:ring-primary
+								disabled:cursor-not-allowed disabled:opacity-60
 							"
 						>
 							Cancel
@@ -307,15 +463,17 @@ export default function AccountModal({ onClose }: AccountModalProps) {
 
 						<button
 							type="submit"
+							disabled={isBusy}
 							className="
 								min-h-11 cursor-pointer rounded-cozy-sm bg-secondary
 								px-4 py-2 text-sm font-semibold text-text-on-primary
-								transition-opacity hover:bg-secondary-hover
+								transition-colors hover:bg-secondary-hover
 								focus-visible:outline-none focus-visible:ring-2
 								focus-visible:ring-primary focus-visible:ring-offset-2
+								disabled:cursor-not-allowed disabled:opacity-60
 							"
 						>
-							Add Account
+							{isSubmitting ? 'Adding...' : 'Add Account'}
 						</button>
 					</div>
 				</form>
