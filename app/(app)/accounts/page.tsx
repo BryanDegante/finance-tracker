@@ -1,4 +1,5 @@
 import AccountCard from '@/components/Accounts/AccountCard';
+import AddAccount from '@/components/Accounts/AddAccount';
 import { getAuthenticatedUser } from '@/utils/supabase/getAuthenticatedUser';
 
 export default async function Accounts() {
@@ -23,6 +24,8 @@ export default async function Accounts() {
 		(total, account) => total + Number(account.initial_balance),
 		0,
 	);
+
+
 
 	return (
 		<main className="min-h-screen p-4 sm:p-6">
@@ -68,6 +71,8 @@ export default async function Accounts() {
 								No accounts found.
 							</p>
 						)}
+						<AddAccount />
+						
 					</section>
 				</div>
 			</div>
