@@ -115,7 +115,7 @@ export default function AccountMenu({ onDeleteClick }: AccountMenuProps) {
 							}
 						`}
 					>
-						{isArmed ? 'Confirm deletion' : 'Delete Account'}
+						{isArmed ? 'Confirm deletion' : 'Remove Account'}
 					</button>
 
 					{isArmed && (
