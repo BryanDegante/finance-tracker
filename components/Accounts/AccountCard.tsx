@@ -1,19 +1,20 @@
 import { CiMoneyCheck1 } from 'react-icons/ci';
 import { MdOutlineSavings } from 'react-icons/md';
 import AccountMenu from './AccountMenu';
-
+import AccountActions from './AccountActions';
 type AccountCardProps = {
+	id: string;
 	type: 'checking' | 'savings';
 	name: string;
 	accountBalance: number;
 	currencyFormatter: Intl.NumberFormat;
 };
-
 export default function AccountCard({
 	type,
 	name,
 	accountBalance,
 	currencyFormatter,
+	id
 }: AccountCardProps) {
 	return (
 		<div className="bg-card-muted rounded-cozy-sm flex border border-border p-4 sm:p-5 justify-between items-center gap-3">
@@ -48,8 +49,7 @@ export default function AccountCard({
 				<p className="font-semibold text-text-primary text-base sm:text-xl whitespace-nowrap tabular-nums">
 					{currencyFormatter.format(accountBalance)}
 				</p>
-				{/* Account Menu  */}
-				<AccountMenu />
+				<AccountActions id={id} name={name} type={type} />
 			</div>
 		</div>
 	);

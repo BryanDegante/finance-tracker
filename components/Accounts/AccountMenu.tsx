@@ -4,10 +4,14 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { BsThreeDotsVertical } from 'react-icons/bs';
 
 interface AccountMenuProps {
+	onEditClick?: () => void;
 	onDeleteClick?: () => void;
 }
 
-export default function AccountMenu({ onDeleteClick }: AccountMenuProps) {
+export default function AccountMenu({
+	onEditClick,
+	onDeleteClick,
+}: AccountMenuProps) {
 	const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
 	const [isArmed, setIsArmed] = useState(false);
 
@@ -22,6 +26,11 @@ export default function AccountMenu({ onDeleteClick }: AccountMenuProps) {
 		if (restoreFocus) {
 			triggerButtonRef.current?.focus();
 		}
+	}
+
+	function handleEditClick() {
+		closeMenu(false);
+		onEditClick?.();
 	}
 
 	function handleDeleteClick() {
@@ -97,6 +106,22 @@ export default function AccountMenu({ onDeleteClick }: AccountMenuProps) {
 						bg-card p-1.5 shadow-cozy
 					"
 				>
+					<button
+						type="button"
+						onClick={handleEditClick}
+						className="
+							mb-1.5 w-full cursor-pointer whitespace-nowrap
+							rounded-cozy-sm px-3.5 py-2
+							text-left text-sm font-medium
+							text-text-primary transition-colors
+							hover:bg-card-muted
+							focus-visible:outline-none
+							focus-visible:ring-2 focus-visible:ring-primary
+						"
+					>
+						Edit Account
+					</button>
+
 					<button
 						type="button"
 						onClick={handleDeleteClick}

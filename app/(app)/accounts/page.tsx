@@ -79,6 +79,7 @@ export default async function Accounts() {
 						{checkingAccounts.length > 0 ? (
 							checkingAccounts.map((account) => (
 								<AccountCard
+									id={account.id}
 									name={account.name}
 									accountBalance={Number(
 										account.actual_balance,
@@ -106,6 +107,7 @@ export default async function Accounts() {
 						{savingsAccounts.length > 0 ? (
 							savingsAccounts.map((account) => (
 								<AccountCard
+									id={account.id}
 									name={account.name}
 									accountBalance={Number(
 										account.actual_balance,
