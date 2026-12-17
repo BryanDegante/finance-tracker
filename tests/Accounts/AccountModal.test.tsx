@@ -442,4 +442,62 @@ describe('AccountModal', () => {
 
 		expect(firstElement).toHaveFocus();
 	});
+
+it('keeps focus inside the dialog while account creation is pending', async () => {
+	let resolveRequest!: (value: { success: boolean }) => void;
+
+	mockCreateAccount.mockImplementation(
+		() =>
+			new Promise((resolve) => {
+				resolveRequest = resolve;
+			}),
+	);
+
+	renderModal();
+
+	fillValidForm();
+
+	fireEvent.submit(getForm());
+
+	const dialog = screen.getByRole('dialog');
+
+	await waitFor(() => {
+		expect(mockCreateAccount).toHaveBeenCalledTimes(1);
+	});
+
+	expect(dialog).toHaveFocus();
+
+	resolveRequest({ success: true });
+});
+
+it('does not close when Escape is pressed while account creation is pending', async () => {
+	let resolveRequest!: (value: { success: boolean }) => void;
+
+	const { onClose } = renderModal();
+
+	mockCreateAccount.mockImplementation(
+		() =>
+			new Promise((resolve) => {
+				resolveRequest = resolve;
+			}),
+	);
+
+	fillValidForm();
+
+	fireEvent.submit(getForm());
+
+	await waitFor(() => {
+		expect(mockCreateAccount).toHaveBeenCalledTimes(1);
+	});
+
+	fireEvent.keyDown(document, {
+		key: 'Escape',
+	});
+
+	expect(onClose).not.toHaveBeenCalled();
+	expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+	resolveRequest({ success: true });
+});
+
 });

@@ -132,7 +132,7 @@ export default function AccountModal({
 		{ scope: dialogRef },
 	);
 
-	// Focus and Escape handling.
+	// Manage focus when the modal mounts and unmounts.
 	useEffect(() => {
 		const previousFocus = document.activeElement as HTMLElement | null;
 		const dialog = dialogRef.current;
@@ -147,8 +147,19 @@ export default function AccountModal({
 			firstInput?.focus();
 		});
 
+		return () => {
+			cancelAnimationFrame(focusTimer);
+
+			if (previousFocus?.isConnected) {
+				previousFocus.focus();
+			}
+		};
+	}, []);
+
+	// Handle Escape independently of focus restoration.
+	useEffect(() => {
 		function handleEscape(e: globalThis.KeyboardEvent) {
-			if (e.key === 'Escape' && !isSubmitting) {
+			if (e.key === 'Escape' && !isSubmitting && !isClosing) {
 				handleClose();
 			}
 		}
@@ -156,18 +167,19 @@ export default function AccountModal({
 		document.addEventListener('keydown', handleEscape);
 
 		return () => {
-			cancelAnimationFrame(focusTimer);
 			document.removeEventListener('keydown', handleEscape);
-
-			if (previousFocus?.isConnected) {
-				previousFocus.focus();
-			}
 		};
-	}, [handleClose, isSubmitting]);
+	}, [handleClose, isSubmitting, isClosing]);
 
 	// Keyboard focus trap.
 	function handleKeyDown(e: KeyboardEvent<HTMLDivElement>) {
-		if (isBusy || e.key !== 'Tab') return;
+		if (e.key !== 'Tab') return;
+
+		if (isBusy) {
+			e.preventDefault();
+			dialogRef.current?.focus();
+			return;
+		}
 
 		const focusableElements =
 			dialogRef.current?.querySelectorAll<HTMLElement>(
@@ -215,6 +227,7 @@ export default function AccountModal({
 			return;
 		}
 
+		dialogRef.current?.focus();
 		setIsSubmitting(true);
 
 		try {
@@ -245,7 +258,6 @@ export default function AccountModal({
 	return createPortal(
 		<div
 			ref={backdropRef}
-			inert={isBusy}
 			className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
 			onClick={() => {
 				if (!isBusy) handleClose();
