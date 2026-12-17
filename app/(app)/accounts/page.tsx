@@ -9,7 +9,7 @@ export default async function Accounts() {
 
 	const { data: accounts, error: accountsError } = await supabase
 		.from('accounts')
-		.select('id, name, account_type, actual_balance')
+		.select('id, name, account_type, actual_balance, is_main')
 		.eq('user_id', user.id)
 		.order('created_at', { ascending: true });
 
@@ -81,6 +81,7 @@ export default async function Accounts() {
 								<AccountCard
 									id={account.id}
 									name={account.name}
+									isMain={account.is_main}
 									accountBalance={Number(
 										account.actual_balance,
 									)}
@@ -114,6 +115,7 @@ export default async function Accounts() {
 									)}
 									currencyFormatter={currencyFormatter}
 									key={account.id}
+									isMain={account.is_main}
 									type={account.account_type}
 								/>
 							))

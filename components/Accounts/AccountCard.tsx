@@ -8,13 +8,15 @@ type AccountCardProps = {
 	name: string;
 	accountBalance: number;
 	currencyFormatter: Intl.NumberFormat;
+	isMain: boolean;
 };
 export default function AccountCard({
 	type,
 	name,
 	accountBalance,
 	currencyFormatter,
-	id
+	id,
+	isMain
 }: AccountCardProps) {
 	return (
 		<div className="bg-card-muted rounded-cozy-sm flex border border-border p-4 sm:p-5 justify-between items-center gap-3">
@@ -49,7 +51,7 @@ export default function AccountCard({
 				<p className="font-semibold text-text-primary text-base sm:text-xl whitespace-nowrap tabular-nums">
 					{currencyFormatter.format(accountBalance)}
 				</p>
-				<AccountActions id={id} name={name} type={type} />
+				<AccountActions id={id} name={name} type={type} isMain={isMain} />
 			</div>
 		</div>
 	);

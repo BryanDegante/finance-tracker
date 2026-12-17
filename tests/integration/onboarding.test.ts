@@ -42,20 +42,46 @@ const anonymousSupabase: SupabaseClient = createClient(
 let testUserId = '';
 
 /**
- * Reset the dedicated test account so onboarding
- * can be tested repeatedly.
+ * Reset the dedicated test account without removing
+ * its protected Main Account.
  */
 async function resetTestAccount() {
-	// Remove the existing Main Account.
-	const { error: deleteAccountError } = await supabase
+	// Remove any non-main accounts belonging to the test user.
+	const { error: removeAccountsError } = await supabase
 		.from('accounts')
 		.delete()
 		.eq('user_id', testUserId)
-		.eq('name', 'Main Account');
+		.eq('is_main', false);
 
-	if (deleteAccountError) {
+	if (removeAccountsError) {
 		throw new Error(
-			`Could not reset the test account: ${deleteAccountError.message}`,
+			`Could not reset the test accounts: ${removeAccountsError.message}`,
+		);
+	}
+
+	// Reset the existing Main Account.
+	const { data: mainAccount, error: mainAccountError } = await supabase
+		.from('accounts')
+		.update({
+			name: 'Main Account',
+			account_type: 'checking',
+			initial_balance: 0,
+			actual_balance: 0,
+		})
+		.eq('user_id', testUserId)
+		.eq('is_main', true)
+		.select('id')
+		.maybeSingle();
+
+	if (mainAccountError) {
+		throw new Error(
+			`Could not reset the Main Account: ${mainAccountError.message}`,
+		);
+	}
+
+	if (!mainAccount) {
+		throw new Error(
+			'The onboarding test user does not have a Main Account.',
 		);
 	}
 
@@ -91,7 +117,7 @@ describe('complete_onboarding integration tests', () => {
 			);
 		}
 
-		// Retrieve the actual authenticated user's ID.
+		// Retrieve the authenticated user's ID.
 		const { data: userData, error: userError } =
 			await supabase.auth.getUser();
 
@@ -126,7 +152,7 @@ describe('complete_onboarding integration tests', () => {
 			);
 		}
 
-		// Start every test run with a clean onboarding state.
+		// Start with a clean onboarding state.
 		await resetTestAccount();
 	});
 
@@ -290,20 +316,26 @@ describe('complete_onboarding integration tests', () => {
 		});
 	});
 
-	it('creates the Main Account with the correct starting balance', async () => {
+	it('preserves the existing Main Account during onboarding', async () => {
 		const { data: account, error } = await supabase
 			.from('accounts')
-			.select('name, account_type, initial_balance')
+			.select(
+				'name, account_type, initial_balance, actual_balance, is_main',
+			)
 			.eq('user_id', testUserId)
-			.eq('name', 'Main Account')
+			.eq('is_main', true)
 			.single();
 
 		expect(error).toBeNull();
 
+		// The test account existed before onboarding was called.
+		// The SQL function uses DO NOTHING for an existing Main Account.
 		expect(account).toEqual({
 			name: 'Main Account',
 			account_type: 'checking',
-			initial_balance: 500,
+			initial_balance: 0,
+			actual_balance: 0,
+			is_main: true,
 		});
 	});
 
@@ -312,7 +344,6 @@ describe('complete_onboarding integration tests', () => {
 	// --------------------------------------------------
 
 	it('does not overwrite completed onboarding when called again', async () => {
-		// Capture the original profile.
 		const { data: profileBefore, error: profileBeforeError } =
 			await supabase
 				.from('profiles')
@@ -323,18 +354,16 @@ describe('complete_onboarding integration tests', () => {
 		expect(profileBeforeError).toBeNull();
 		expect(profileBefore?.onboarding_completed).toBe(true);
 
-		// Capture the original Main Account.
 		const { data: accountsBefore, error: accountsBeforeError } =
 			await supabase
 				.from('accounts')
 				.select('id, name, account_type, initial_balance')
 				.eq('user_id', testUserId)
-				.eq('name', 'Main Account');
+				.eq('is_main', true);
 
 		expect(accountsBeforeError).toBeNull();
 		expect(accountsBefore).toHaveLength(1);
 
-		// Attempt onboarding again with different values.
 		const { error: secondCallError } = await supabase.rpc(
 			'complete_onboarding',
 			{
@@ -347,7 +376,6 @@ describe('complete_onboarding integration tests', () => {
 
 		expect(secondCallError).toBeNull();
 
-		// Confirm neither name nor other profile values changed.
 		const { data: profileAfter, error: profileAfterError } = await supabase
 			.from('profiles')
 			.select('full_name, display_name, theme, onboarding_completed')
@@ -357,13 +385,12 @@ describe('complete_onboarding integration tests', () => {
 		expect(profileAfterError).toBeNull();
 		expect(profileAfter).toEqual(profileBefore);
 
-		// Confirm the Main Account was not duplicated or changed.
 		const { data: accountsAfter, error: accountsAfterError } =
 			await supabase
 				.from('accounts')
 				.select('id, name, account_type, initial_balance')
 				.eq('user_id', testUserId)
-				.eq('name', 'Main Account');
+				.eq('is_main', true);
 
 		expect(accountsAfterError).toBeNull();
 		expect(accountsAfter).toEqual(accountsBefore);
@@ -374,7 +401,6 @@ describe('complete_onboarding integration tests', () => {
 	// --------------------------------------------------
 
 	it('uses the full name when the display name is blank', async () => {
-		// Reset the account so onboarding can run again.
 		await resetTestAccount();
 
 		const { error } = await supabase.rpc('complete_onboarding', {
@@ -406,8 +432,7 @@ describe('complete_onboarding integration tests', () => {
 	// DEFAULT STARTING BALANCE
 	// --------------------------------------------------
 
-	it('creates a Main Account with a zero balance when no balance is provided', async () => {
-		// Reset the account for another onboarding run.
+	it('accepts a zero starting balance', async () => {
 		await resetTestAccount();
 
 		const { error } = await supabase.rpc('complete_onboarding', {
@@ -421,12 +446,15 @@ describe('complete_onboarding integration tests', () => {
 
 		const { data: account, error: accountError } = await supabase
 			.from('accounts')
-			.select('initial_balance')
+			.select('initial_balance, actual_balance')
 			.eq('user_id', testUserId)
-			.eq('name', 'Main Account')
+			.eq('is_main', true)
 			.single();
 
 		expect(accountError).toBeNull();
-		expect(account?.initial_balance).toBe(0);
+		expect(account).toEqual({
+			initial_balance: 0,
+			actual_balance: 0,
+		});
 	});
 });

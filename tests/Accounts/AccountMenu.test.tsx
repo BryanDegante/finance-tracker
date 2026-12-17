@@ -10,7 +10,7 @@ afterEach(() => {
 
 describe('AccountMenu', () => {
 	it('opens the menu when the trigger is clicked', () => {
-		render(<AccountMenu />);
+		render(<AccountMenu isMain={false} />);
 
 		fireEvent.click(
 			screen.getByRole('button', { name: /account options/i }),
@@ -22,7 +22,7 @@ describe('AccountMenu', () => {
 	});
 
 	it('closes the menu when the trigger is clicked again', () => {
-		render(<AccountMenu />);
+		render(<AccountMenu isMain={false} />);
 
 		const trigger = screen.getByRole('button', {
 			name: /account options/i,
@@ -41,10 +41,10 @@ describe('AccountMenu', () => {
 		).not.toBeInTheDocument();
 	});
 
-	it('requires confirmation before calling the delete callback', () => {
-		const onDeleteClick = vi.fn();
+	it('requires confirmation before calling the remove callback', () => {
+		const onRemoveClick = vi.fn();
 
-		render(<AccountMenu onDeleteClick={onDeleteClick} />);
+		render(<AccountMenu isMain={false} onRemoveClick={onRemoveClick} />);
 
 		fireEvent.click(
 			screen.getByRole('button', { name: /account options/i }),
@@ -55,26 +55,26 @@ describe('AccountMenu', () => {
 		);
 
 		expect(
-			screen.getByRole('button', { name: /confirm deletion/i }),
+			screen.getByRole('button', { name: /confirm removal/i }),
 		).toBeInTheDocument();
 
-		expect(onDeleteClick).not.toHaveBeenCalled();
+		expect(onRemoveClick).not.toHaveBeenCalled();
 
 		fireEvent.click(
-			screen.getByRole('button', { name: /confirm deletion/i }),
+			screen.getByRole('button', { name: /confirm removal/i }),
 		);
 
-		expect(onDeleteClick).toHaveBeenCalledOnce();
+		expect(onRemoveClick).toHaveBeenCalledOnce();
 
 		expect(
-			screen.queryByRole('button', { name: /confirm deletion/i }),
+			screen.queryByRole('button', { name: /confirm removal/i }),
 		).not.toBeInTheDocument();
 	});
 
-	it('cancels deletion confirmation', () => {
-		const onDeleteClick = vi.fn();
+	it('cancels removal confirmation', () => {
+		const onRemoveClick = vi.fn();
 
-		render(<AccountMenu onDeleteClick={onDeleteClick} />);
+		render(<AccountMenu isMain={false} onRemoveClick={onRemoveClick} />);
 
 		fireEvent.click(
 			screen.getByRole('button', { name: /account options/i }),
@@ -85,7 +85,7 @@ describe('AccountMenu', () => {
 		);
 
 		expect(
-			screen.getByRole('button', { name: /confirm deletion/i }),
+			screen.getByRole('button', { name: /confirm removal/i }),
 		).toBeInTheDocument();
 
 		fireEvent.click(screen.getByRole('button', { name: /cancel/i }));
@@ -95,14 +95,14 @@ describe('AccountMenu', () => {
 		).toBeInTheDocument();
 
 		expect(
-			screen.queryByRole('button', { name: /confirm deletion/i }),
+			screen.queryByRole('button', { name: /confirm removal/i }),
 		).not.toBeInTheDocument();
 
-		expect(onDeleteClick).not.toHaveBeenCalled();
+		expect(onRemoveClick).not.toHaveBeenCalled();
 	});
 
 	it('closes the menu when clicking outside', () => {
-		render(<AccountMenu />);
+		render(<AccountMenu isMain={false} />);
 
 		fireEvent.click(
 			screen.getByRole('button', { name: /account options/i }),
@@ -120,7 +120,7 @@ describe('AccountMenu', () => {
 	});
 
 	it('closes on Escape and restores focus to the trigger', () => {
-		render(<AccountMenu />);
+		render(<AccountMenu isMain={false} />);
 
 		const trigger = screen.getByRole('button', {
 			name: /account options/i,
@@ -139,5 +139,21 @@ describe('AccountMenu', () => {
 		).not.toBeInTheDocument();
 
 		expect(trigger).toHaveFocus();
+	});
+
+	it('does not show the remove option for the Main Account', () => {
+		render(<AccountMenu isMain={true} />);
+
+		fireEvent.click(
+			screen.getByRole('button', { name: /account options/i }),
+		);
+
+		expect(
+			screen.getByRole('button', { name: /edit account/i }),
+		).toBeInTheDocument();
+
+		expect(
+			screen.queryByRole('button', { name: /remove account/i }),
+		).not.toBeInTheDocument();
 	});
 });

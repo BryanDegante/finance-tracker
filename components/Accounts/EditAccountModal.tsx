@@ -304,12 +304,12 @@ export default function EditAccountModal({
 						disabled={isSubmitting || isClosing}
 						aria-label="Close modal"
 						className="
-							cursor-pointer rounded-cozy-sm p-1
+							flex h-10 w-10 items-center justify-center rounded-full
 							text-text-secondary transition-colors
-							hover:bg-surface-tint hover:text-text-primary
-							focus-visible:outline-none
-							focus-visible:ring-2 focus-visible:ring-primary
-							disabled:cursor-not-allowed disabled:opacity-50
+							hover:bg-card-muted hover:text-text-primary cursor-pointer
+							focus-visible:outline-none focus-visible:ring-2
+							focus-visible:ring-primary
+							disabled:cursor-not-allowed disabled:opacity-60
 						"
 					>
 						✕
