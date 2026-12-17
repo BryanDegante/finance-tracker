@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 
 type PersonalInfoProps = {
-	displayName: string;
+	displayName: string | null;
 	fullName: string;
 	onSave?: (data: { displayName: string; fullName: string }) => Promise<void>;
 };
@@ -16,14 +16,16 @@ export default function PersonalInfo({
 	const [isEditing, setIsEditing] = useState(false);
 	const [isSaving, setIsSaving] = useState(false);
 
-	const [currentDisplayName, setCurrentDisplayName] = useState(displayName);
+	const [currentDisplayName, setCurrentDisplayName] = useState(
+		displayName ?? '',
+	);
 	const [currentFullName, setCurrentFullName] = useState(fullName);
 
 	const [validationError, setValidationError] = useState<string | null>(null);
 
 	useEffect(() => {
 		if (!isEditing) {
-			setCurrentDisplayName(displayName);
+			setCurrentDisplayName(displayName ?? '');
 			setCurrentFullName(fullName);
 		}
 	}, [displayName, fullName, isEditing]);
@@ -36,7 +38,7 @@ export default function PersonalInfo({
 	const handleCancel = () => {
 		if (isSaving) return;
 
-		setCurrentDisplayName(displayName);
+		setCurrentDisplayName(displayName ?? '');
 		setCurrentFullName(fullName);
 		setValidationError(null);
 		setIsEditing(false);

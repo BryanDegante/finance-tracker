@@ -273,6 +273,53 @@ describe('PersonalInfo', () => {
 			});
 		});
 
+		it('allows saving again after the display name is cleared and becomes null', async () => {
+			const { rerender } = render(<PersonalInfo {...defaultProps} />);
+
+			// First save: clear the display name.
+			fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+
+			fireEvent.change(screen.getByLabelText('Display Name'), {
+				target: { value: '' },
+			});
+
+			fireEvent.click(
+				screen.getByRole('button', { name: 'Save Changes' }),
+			);
+
+			await waitFor(() => {
+				expect(mockOnSave).toHaveBeenCalledWith({
+					fullName: 'Bryan Degante',
+					displayName: '',
+				});
+
+				expect(screen.getByText('View mode')).toBeInTheDocument();
+			});
+
+			// Simulate the server returning null after the display name is cleared.
+			rerender(<PersonalInfo {...defaultProps} displayName={null} />);
+
+			// Second save: the component must handle null safely.
+			fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+
+			expect(screen.getByLabelText('Display Name')).toHaveValue('');
+
+			fireEvent.click(
+				screen.getByRole('button', { name: 'Save Changes' }),
+			);
+
+			await waitFor(() => {
+				expect(mockOnSave).toHaveBeenCalledTimes(2);
+
+				expect(mockOnSave).toHaveBeenLastCalledWith({
+					fullName: 'Bryan Degante',
+					displayName: '',
+				});
+
+				expect(screen.getByText('View mode')).toBeInTheDocument();
+			});
+		});
+
 		it('displays an error and stays in edit mode when saving fails', async () => {
 			mockOnSave.mockRejectedValueOnce(new Error('Database error'));
 
