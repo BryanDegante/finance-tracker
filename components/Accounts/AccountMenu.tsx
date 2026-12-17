@@ -31,7 +31,7 @@ export default function AccountMenu({
 	}
 
 	function handleEditClick() {
-		closeMenu(false);
+		closeMenu(true);
 		onEditClick?.();
 	}
 
@@ -41,7 +41,7 @@ export default function AccountMenu({
 			return;
 		}
 
-		closeMenu(false);
+		closeMenu(true);
 		onRemoveClick?.();
 	}
 
