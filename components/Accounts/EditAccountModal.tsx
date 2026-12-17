@@ -428,7 +428,7 @@ export default function EditAccountModal({
 					{/* Actions */}
 					<div
 						data-modal-stagger
-						className="flex justify-end gap-2 pt-2"
+						className="flex flex-wrap justify-end gap-2 pt-2"
 					>
 						<button
 							type="button"

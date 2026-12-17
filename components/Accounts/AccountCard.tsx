@@ -1,6 +1,5 @@
 import { CiMoneyCheck1 } from 'react-icons/ci';
 import { MdOutlineSavings } from 'react-icons/md';
-import AccountMenu from './AccountMenu';
 import AccountActions from './AccountActions';
 type AccountCardProps = {
 	id: string;
@@ -47,11 +46,16 @@ export default function AccountCard({
 			</div>
 
 			{/* Balance and settings wrapper  */}
-			<div className="flex justify-center gap-4 items-center">
+			<div className="flex items-center gap-2 sm:gap-4">
 				<p className="font-semibold text-text-primary text-base sm:text-xl whitespace-nowrap tabular-nums">
 					{currencyFormatter.format(accountBalance)}
 				</p>
-				<AccountActions id={id} name={name} type={type} isMain={isMain} />
+				<AccountActions
+					id={id}
+					name={name}
+					type={type}
+					isMain={isMain}
+				/>
 			</div>
 		</div>
 	);
