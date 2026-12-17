@@ -217,20 +217,27 @@ export default function AccountModal({
 
 		setIsSubmitting(true);
 
-		const result = await createAccount({
-			name: trimmedName,
-			accountType,
-			initialBalance,
-		});
+		try {
+			const result = await createAccount({
+				name: trimmedName,
+				accountType,
+				initialBalance,
+			});
 
-		if (!result.success) {
-			setError(result.error);
+			if (!result.success) {
+				setError(result.error);
+				setIsSubmitting(false);
+				return;
+			}
+
+			// Close the modal, then notify AddAccount of success.
+			handleClose(onSuccess);
+		} catch {
+			setError(
+				'Something went wrong while creating your account. Please try again.',
+			);
 			setIsSubmitting(false);
-			return;
 		}
-
-		// Close the modal, then notify AddAccount of success.
-		handleClose(onSuccess);
 	}
 
 	if (typeof document === 'undefined') return null;

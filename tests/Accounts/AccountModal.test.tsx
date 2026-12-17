@@ -285,6 +285,33 @@ describe('AccountModal', () => {
 		);
 	});
 
+	it('recovers when account creation rejects', async () => {
+		const { onClose, onSuccess } = renderModal();
+
+		mockCreateAccount.mockRejectedValueOnce(
+			new Error('Profile query failed.'),
+		);
+
+		fillValidForm();
+
+		fireEvent.submit(getForm());
+
+		expect(await screen.findByRole('alert')).toHaveTextContent(
+			'Something went wrong while creating your account. Please try again.',
+		);
+
+		expect(
+			screen.getByRole('button', { name: 'Add Account' }),
+		).toBeEnabled();
+
+		expect(onSuccess).not.toHaveBeenCalled();
+
+		// The modal should allow the user to cancel after the failed request.
+		fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+		expect(onClose).toHaveBeenCalledTimes(1);
+	});
+
 	it('calls onSuccess after a successful account creation', async () => {
 		const { onSuccess } = renderModal();
 
