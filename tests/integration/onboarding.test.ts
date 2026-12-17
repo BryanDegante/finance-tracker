@@ -85,7 +85,6 @@ async function resetTestAccount() {
 		);
 	}
 
-	// Reset the profile to an incomplete onboarding state.
 	const { error: profileError } = await supabase
 		.from('profiles')
 		.update({
@@ -105,7 +104,6 @@ async function resetTestAccount() {
 
 describe('complete_onboarding integration tests', () => {
 	beforeAll(async () => {
-		// Authenticate the dedicated onboarding test account.
 		const { error: signInError } = await supabase.auth.signInWithPassword({
 			email: testEmail,
 			password: testPassword,
@@ -117,7 +115,6 @@ describe('complete_onboarding integration tests', () => {
 			);
 		}
 
-		// Retrieve the authenticated user's ID.
 		const { data: userData, error: userError } =
 			await supabase.auth.getUser();
 
@@ -129,7 +126,6 @@ describe('complete_onboarding integration tests', () => {
 
 		testUserId = userData.user.id;
 
-		// Verify the test account has a profile.
 		const { data: profile, error: profileError } = await supabase
 			.from('profiles')
 			.select('id')
@@ -142,7 +138,39 @@ describe('complete_onboarding integration tests', () => {
 			);
 		}
 
-		// Make sure the anonymous client has no authenticated session.
+		// Check whether the test user already has a Main Account.
+		const { data: mainAccount, error: mainAccountError } = await supabase
+			.from('accounts')
+			.select('id')
+			.eq('user_id', testUserId)
+			.eq('is_main', true)
+			.maybeSingle();
+
+		if (mainAccountError) {
+			throw new Error(
+				`Could not check for the test user's Main Account: ${mainAccountError.message}`,
+			);
+		}
+
+		// Initialize onboarding only when the Main Account is missing.
+		if (!mainAccount) {
+			const { error: onboardingError } = await supabase.rpc(
+				'complete_onboarding',
+				{
+					p_full_name: 'Integration Test',
+					p_display_name: 'Integration Test',
+					p_starting_balance: 0,
+					p_theme: 'light',
+				},
+			);
+
+			if (onboardingError) {
+				throw new Error(
+					`Could not initialize the test user's Main Account: ${onboardingError.message}`,
+				);
+			}
+		}
+
 		const { data: anonymousSession } =
 			await anonymousSupabase.auth.getSession();
 
@@ -152,7 +180,6 @@ describe('complete_onboarding integration tests', () => {
 			);
 		}
 
-		// Start with a clean onboarding state.
 		await resetTestAccount();
 	});
 
@@ -328,8 +355,6 @@ describe('complete_onboarding integration tests', () => {
 
 		expect(error).toBeNull();
 
-		// The test account existed before onboarding was called.
-		// The SQL function uses DO NOTHING for an existing Main Account.
 		expect(account).toEqual({
 			name: 'Main Account',
 			account_type: 'checking',
