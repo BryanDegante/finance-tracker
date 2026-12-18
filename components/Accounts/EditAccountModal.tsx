@@ -184,41 +184,52 @@ export default function EditAccountModal({
 		};
 	}, [handleClose]);
 
-	// Keep keyboard focus inside the dialog.
 	function handleDialogKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-		if (
-			isClosingRef.current ||
-			isSubmittingRef.current ||
-			event.key !== 'Tab'
-		) {
+		if (isClosingRef.current || event.key !== 'Tab') {
 			return;
 		}
 
+		const dialog = dialogRef.current;
+		if (!dialog) return;
+
 		const focusableElements = Array.from(
-			dialogRef.current?.querySelectorAll<HTMLElement>(
+			dialog.querySelectorAll<HTMLElement>(
 				'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
-			) ?? [],
+			),
 		).filter((element) => element.getAttribute('aria-hidden') !== 'true');
 
-		if (!focusableElements.length) return;
+		if (!focusableElements.length) {
+			event.preventDefault();
+			dialog.focus();
+			return;
+		}
 
 		const firstElement = focusableElements[0];
 		const lastElement = focusableElements[focusableElements.length - 1];
+		const activeElement = document.activeElement;
 
-		if (
-			event.shiftKey &&
-			(document.activeElement === firstElement ||
-				!dialogRef.current?.contains(document.activeElement))
-		) {
+		if (activeElement === dialog) {
 			event.preventDefault();
-			lastElement.focus();
-		} else if (
-			!event.shiftKey &&
-			(document.activeElement === lastElement ||
-				!dialogRef.current?.contains(document.activeElement))
-		) {
-			event.preventDefault();
-			firstElement.focus();
+			(event.shiftKey ? lastElement : firstElement).focus();
+			return;
+		}
+
+		if (event.shiftKey) {
+			if (
+				activeElement === firstElement ||
+				!dialog.contains(activeElement)
+			) {
+				event.preventDefault();
+				lastElement.focus();
+			}
+		} else {
+			if (
+				activeElement === lastElement ||
+				!dialog.contains(activeElement)
+			) {
+				event.preventDefault();
+				firstElement.focus();
+			}
 		}
 	}
 
@@ -238,6 +249,8 @@ export default function EditAccountModal({
 			return;
 		}
 
+		dialogRef.current?.focus();
+
 		isSubmittingRef.current = true;
 		setIsSubmitting(true);
 		setError(null);
@@ -256,6 +269,7 @@ export default function EditAccountModal({
 					? err.message
 					: 'Something went wrong while updating your account.',
 			);
+			dialogRef.current?.focus();
 
 			isSubmittingRef.current = false;
 			setIsSubmitting(false);

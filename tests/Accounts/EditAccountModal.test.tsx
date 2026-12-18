@@ -303,6 +303,91 @@ describe('EditAccountModal', () => {
 			resolveSave();
 		});
 
+		it('keeps focus on the dialog when Tab is pressed while saving', async () => {
+			const user = userEvent.setup();
+
+			let resolveSave!: () => void;
+
+			const onSave = vi.fn(
+				() =>
+					new Promise<void>((resolve) => {
+						resolveSave = resolve;
+					}),
+			);
+
+			renderModal({ onSave });
+
+			await user.clear(nameInput());
+			await user.type(nameInput(), 'Updated Account');
+			await user.click(saveButton());
+
+			const dialog = screen.getByRole('dialog');
+
+			expect(dialog).toHaveFocus();
+
+			fireEvent.keyDown(dialog, { key: 'Tab' });
+
+			expect(dialog).toHaveFocus();
+
+			resolveSave();
+		});
+
+		it('keeps focus on the dialog when Shift+Tab is pressed while saving', async () => {
+			const user = userEvent.setup();
+
+			let resolveSave!: () => void;
+
+			const onSave = vi.fn(
+				() =>
+					new Promise<void>((resolve) => {
+						resolveSave = resolve;
+					}),
+			);
+
+			renderModal({ onSave });
+
+			await user.clear(nameInput());
+			await user.type(nameInput(), 'Updated Account');
+			await user.click(saveButton());
+
+			const dialog = screen.getByRole('dialog');
+
+			expect(dialog).toHaveFocus();
+
+			fireEvent.keyDown(dialog, {
+				key: 'Tab',
+				shiftKey: true,
+			});
+
+			expect(dialog).toHaveFocus();
+
+			resolveSave();
+		});
+
+		it('allows focus to move into the controls after a failed save', async () => {
+			const user = userEvent.setup();
+
+			const onSave = vi
+				.fn()
+				.mockRejectedValue(new Error('Unable to update account'));
+
+			renderModal({ onSave });
+
+			await user.clear(nameInput());
+			await user.type(nameInput(), 'Updated Account');
+			await user.click(saveButton());
+
+			await screen.findByRole('alert');
+
+			const dialog = screen.getByRole('dialog');
+
+			expect(dialog).toHaveFocus();
+
+			fireEvent.keyDown(dialog, { key: 'Tab' });
+
+			expect(closeButton()).toHaveFocus();
+		});
+
 		it('displays an error when saving fails', async () => {
 			const user = userEvent.setup();
 
