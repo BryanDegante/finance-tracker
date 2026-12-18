@@ -1,43 +1,14 @@
-import { createClient } from '@/utils/supabase/server';
-import { cookies } from 'next/headers';
-import { redirect } from 'next/navigation';
 import AppearanceSelector from '@/components/UI/Appearance Selector/AppearanceSelector';
 import { isTheme } from '@/types/theme';
 import { updateThemeAction } from '@/app/actions/theme';
+import { getAuthenticatedUser } from '@/utils/supabase/getAuthenticatedUser';
 
 export default async function SettingsPage() {
-  const cookieStore = await cookies();
-  const supabase = createClient(cookieStore);
+	const { profile } = await getAuthenticatedUser();
 
-  // Verify authentication
-  const { data, error } = await supabase.auth.getClaims();
-  const claims = data?.claims;
+	const initialTheme = isTheme(profile.theme) ? profile.theme : 'light';
 
-  if (error || !claims?.sub) {
-    redirect('/');
-  }
-
-  // Retrieve the user's settings
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('theme, onboarding_completed')
-    .eq('id', claims.sub)
-    .maybeSingle();
-
-  if (profileError) {
-    throw new Error('Unable to load your settings.');
-  }
-
-  if (!profile) {
-    throw new Error('Your profile could not be found.');
-  }
-
-  if (!profile.onboarding_completed) {
-    redirect('/onboarding');
-  }
-
-const initialTheme = isTheme(profile.theme) ? profile.theme : 'light';
-  return (
+	return (
 		<main className="min-h-screen p-6">
 			<h1 className="font-nunito-titles text-2xl font-bold text-text-primary">
 				Settings
@@ -60,5 +31,5 @@ const initialTheme = isTheme(profile.theme) ? profile.theme : 'light';
 				</div>
 			</section>
 		</main>
-  );
+	);
 }

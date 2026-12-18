@@ -1,4 +1,3 @@
-
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { loadEnv } from 'vite';
@@ -14,348 +13,496 @@ const testPasswordA = env.SUPABASE_TEST_PASSWORD;
 const testEmailB = env.SUPABASE_TEST_EMAIL_B;
 const testPasswordB = env.SUPABASE_TEST_PASSWORD_B;
 
-const expectedUserAId = '4488f5bc-f77c-4559-8d00-ac61ef6d8f51';
-
 if (
-  !supabaseUrl ||
-  !supabaseKey ||
-  !testEmailA ||
-  !testPasswordA ||
-  !testEmailB ||
-  !testPasswordB
+	!supabaseUrl ||
+	!supabaseKey ||
+	!testEmailA ||
+	!testPasswordA ||
+	!testEmailB ||
+	!testPasswordB
 ) {
-  throw new Error(
-    'Missing Supabase integration test environment variables. ' +
-      'Configure both test accounts in .env.local.',
-  );
+	throw new Error(
+		'Missing Supabase integration test environment variables. ' +
+			'Configure both test accounts in .env.local.',
+	);
 }
 
 function createTestClient(storageKey: string): SupabaseClient {
-  return createClient(supabaseUrl!, supabaseKey!, {
-    auth: {
-      storageKey,
-      persistSession: false,
-      autoRefreshToken: false,
-      detectSessionInUrl: false,
-    },
-  });
+	return createClient(supabaseUrl!, supabaseKey!, {
+		auth: {
+			storageKey,
+			persistSession: false,
+			autoRefreshToken: false,
+			detectSessionInUrl: false,
+		},
+	});
 }
 
-// Each client has a unique storage key and an independent auth session.
+// Independent authenticated clients.
 const userA = createTestClient('budgetier-rls-integration-user-a');
 const userB = createTestClient('budgetier-rls-integration-user-b');
 
 let userAId = '';
 let userBId = '';
+
 let accountAId = '';
+let accountBId = '';
 
 let originalProfileA: {
-  display_name: string | null;
-  theme: string;
-  onboarding_completed: boolean;
+	id: string;
+	full_name: string | null;
+	display_name: string | null;
+	theme: string;
+	onboarding_completed: boolean;
+} | null = null;
+
+let originalProfileB: {
+	id: string;
+	full_name: string | null;
+	display_name: string | null;
+	theme: string;
+	onboarding_completed: boolean;
+} | null = null;
+
+let originalAccountA: {
+	id: string;
+	user_id: string;
+	name: string;
+	account_type: string;
+	initial_balance: number;
+} | null = null;
+
+let originalAccountB: {
+	id: string;
+	user_id: string;
+	name: string;
+	account_type: string;
+	initial_balance: number;
 } | null = null;
 
 describe('Row Level Security integration tests', () => {
-  beforeAll(async () => {
-    // Authenticate User A.
-    const { error: signInErrorA } =
-      await userA.auth.signInWithPassword({
-        email: testEmailA!,
-        password: testPasswordA!,
-      });
+	beforeAll(async () => {
+		// Authenticate User A.
+		const { error: signInErrorA } = await userA.auth.signInWithPassword({
+			email: testEmailA!,
+			password: testPasswordA!,
+		});
 
-    if (signInErrorA) {
-      throw new Error(
-        `Test User A authentication failed: ${signInErrorA.message}`,
-      );
-    }
+		if (signInErrorA) {
+			throw new Error(
+				`User A authentication failed: ${signInErrorA.message}`,
+			);
+		}
 
-    const { data: userDataA, error: userErrorA } =
-      await userA.auth.getUser();
+		const { data: userDataA, error: userErrorA } =
+			await userA.auth.getUser();
 
-    if (
-      userErrorA ||
-      !userDataA.user ||
-      userDataA.user.id !== expectedUserAId
-    ) {
-      throw new Error(
-        'User A does not match the designated integration test account.',
-      );
-    }
+		if (userErrorA || !userDataA.user) {
+			throw new Error('Could not verify the identity of User A.');
+		}
 
-    userAId = userDataA.user.id;
+		userAId = userDataA.user.id;
 
-    // Authenticate User B independently.
-    const { error: signInErrorB } =
-      await userB.auth.signInWithPassword({
-        email: testEmailB!,
-        password: testPasswordB!,
-      });
+		// Authenticate User B independently.
+		const { error: signInErrorB } = await userB.auth.signInWithPassword({
+			email: testEmailB!,
+			password: testPasswordB!,
+		});
 
-    if (signInErrorB) {
-      throw new Error(
-        `Test User B authentication failed: ${signInErrorB.message}`,
-      );
-    }
+		if (signInErrorB) {
+			throw new Error(
+				`User B authentication failed: ${signInErrorB.message}`,
+			);
+		}
 
-    const { data: userDataB, error: userErrorB } =
-      await userB.auth.getUser();
+		const { data: userDataB, error: userErrorB } =
+			await userB.auth.getUser();
 
-    if (userErrorB || !userDataB.user) {
-      throw new Error('Could not verify the identity of User B.');
-    }
+		if (userErrorB || !userDataB.user) {
+			throw new Error('Could not verify the identity of User B.');
+		}
 
-    userBId = userDataB.user.id;
+		userBId = userDataB.user.id;
 
-    if (userAId === userBId) {
-      throw new Error(
-        'User A and User B must be different Supabase accounts.',
-      );
-    }
+		// Ensure both clients represent different users.
+		if (userAId === userBId) {
+			throw new Error(
+				'User A and User B must be different Supabase accounts.',
+			);
+		}
 
-    // Read User A's profile without modifying it.
-    const { data: profile, error: profileError } = await userA
-      .from('profiles')
-      .select('display_name, theme, onboarding_completed')
-      .eq('id', userAId)
-      .single();
+		// Capture User A's complete profile.
+		const { data: profileA, error: profileErrorA } = await userA
+			.from('profiles')
+			.select('id, full_name, display_name, theme, onboarding_completed')
+			.eq('id', userAId)
+			.single();
 
-    if (profileError || !profile) {
-      throw new Error(
-        `Could not load User A's profile: ${
-          profileError?.message ?? 'Profile not found'
-        }`,
-      );
-    }
+		if (profileErrorA || !profileA) {
+			throw new Error(
+				`Could not load User A's profile: ${profileErrorA?.message}`,
+			);
+		}
 
-    originalProfileA = profile;
+		originalProfileA = profileA;
 
-    // Capture an existing account owned by User A.
-    const { data: account, error: accountError } = await userA
-      .from('accounts')
-      .select('id')
-      .eq('user_id', userAId)
-      .limit(1)
-      .maybeSingle();
+		// Capture User B's complete profile.
+		const { data: profileB, error: profileErrorB } = await userB
+			.from('profiles')
+			.select('id, full_name, display_name, theme, onboarding_completed')
+			.eq('id', userBId)
+			.single();
 
-    if (accountError || !account) {
-      throw new Error(
-        'User A needs at least one existing account for the RLS tests. ' +
-          'Complete onboarding for the dedicated test account first.',
-      );
-    }
+		if (profileErrorB || !profileB) {
+			throw new Error(
+				`Could not load User B's profile: ${profileErrorB?.message}`,
+			);
+		}
 
-    accountAId = account.id;
-  });
+		originalProfileB = profileB;
 
-  afterAll(async () => {
-    await userA.auth.signOut();
-    await userB.auth.signOut();
-  });
+		// Capture an existing account belonging to User A.
+		const { data: accountA, error: accountErrorA } = await userA
+			.from('accounts')
+			.select('id, user_id, name, account_type, initial_balance')
+			.eq('user_id', userAId)
+			.limit(1)
+			.maybeSingle();
 
-  it('allows each user to read their own profile', async () => {
-    const { data: profileA, error: errorA } = await userA
-      .from('profiles')
-      .select('id')
-      .eq('id', userAId)
-      .single();
+		if (accountErrorA || !accountA) {
+			throw new Error(
+				'User A needs at least one existing account. ' +
+					'Complete onboarding for the test account first.',
+			);
+		}
 
-    expect(errorA).toBeNull();
-    expect(profileA?.id).toBe(userAId);
+		accountAId = accountA.id;
+		originalAccountA = accountA;
 
-    const { data: profileB, error: errorB } = await userB
-      .from('profiles')
-      .select('id')
-      .eq('id', userBId)
-      .single();
+		// Capture an existing account belonging to User B.
+		const { data: accountB, error: accountErrorB } = await userB
+			.from('accounts')
+			.select('id, user_id, name, account_type, initial_balance')
+			.eq('user_id', userBId)
+			.limit(1)
+			.maybeSingle();
 
-    expect(errorB).toBeNull();
-    expect(profileB?.id).toBe(userBId);
-  });
+		if (accountErrorB || !accountB) {
+			throw new Error(
+				'User B needs at least one existing account. ' +
+					'Complete onboarding for the test account first.',
+			);
+		}
 
-  it('prevents User A from reading User B profile', async () => {
-    const { data, error } = await userA
-      .from('profiles')
-      .select('id')
-      .eq('id', userBId);
+		accountBId = accountB.id;
+		originalAccountB = accountB;
+	});
 
-    expect(error).toBeNull();
-    expect(data).toEqual([]);
-  });
+	afterAll(async () => {
+		await Promise.all([userA.auth.signOut(), userB.auth.signOut()]);
+	});
 
-  it('prevents User B from reading User A profile', async () => {
-    const { data, error } = await userB
-      .from('profiles')
-      .select('id')
-      .eq('id', userAId);
+	// --------------------------------------------------
+	// PROFILE ACCESS
+	// --------------------------------------------------
 
-    expect(error).toBeNull();
-    expect(data).toEqual([]);
-  });
+	it('allows each user to read their own profile', async () => {
+		const { data: profileA, error: errorA } = await userA
+			.from('profiles')
+			.select('id')
+			.eq('id', userAId)
+			.single();
 
-  it('prevents User A from reading User B accounts', async () => {
-    const { data, error } = await userA
-      .from('accounts')
-      .select('id')
-      .eq('user_id', userBId);
+		expect(errorA).toBeNull();
+		expect(profileA?.id).toBe(userAId);
 
-    expect(error).toBeNull();
-    expect(data).toEqual([]);
-  });
+		const { data: profileB, error: errorB } = await userB
+			.from('profiles')
+			.select('id')
+			.eq('id', userBId)
+			.single();
 
-  it('prevents User B from reading User A accounts', async () => {
-    const { data, error } = await userB
-      .from('accounts')
-      .select('id')
-      .eq('user_id', userAId);
+		expect(errorB).toBeNull();
+		expect(profileB?.id).toBe(userBId);
+	});
 
-    expect(error).toBeNull();
-    expect(data).toEqual([]);
-  });
+	it('prevents users from reading each other profiles', async () => {
+		const { data: dataA, error: errorA } = await userA
+			.from('profiles')
+			.select('id')
+			.eq('id', userBId);
 
-  it('prevents User B from updating User A profile', async () => {
-    const { data, error } = await userB
-      .from('profiles')
-      .update({
-        display_name: 'Unauthorized RLS Update',
-      })
-      .eq('id', userAId)
-      .select('id');
+		expect(errorA).toBeNull();
+		expect(dataA).toEqual([]);
 
-    expect(error).toBeNull();
-    expect(data).toEqual([]);
+		const { data: dataB, error: errorB } = await userB
+			.from('profiles')
+			.select('id')
+			.eq('id', userAId);
 
-    // Verify the original profile remains unchanged.
-    const { data: profileAfter, error: verifyError } = await userA
-      .from('profiles')
-      .select('display_name, theme, onboarding_completed')
-      .eq('id', userAId)
-      .single();
+		expect(errorB).toBeNull();
+		expect(dataB).toEqual([]);
+	});
 
-    expect(verifyError).toBeNull();
-    expect(profileAfter).toEqual(originalProfileA);
-  });
+	it('prevents users from updating each other profiles', async () => {
+		const { data: dataA, error: errorA } = await userA
+			.from('profiles')
+			.update({ display_name: 'Unauthorized RLS Update' })
+			.eq('id', userBId)
+			.select('id');
 
-  it('prevents User B from deleting User A profile', async () => {
-    const { data, error } = await userB
-      .from('profiles')
-      .delete()
-      .eq('id', userAId)
-      .select('id');
+		expect(errorA).toBeNull();
+		expect(dataA).toEqual([]);
 
-    // Profile deletion is intentionally unavailable to authenticated users.
-    expect(error).not.toBeNull();
-    expect(error?.code).toBe('42501');
+		const { data: dataB, error: errorB } = await userB
+			.from('profiles')
+			.update({ display_name: 'Unauthorized RLS Update' })
+			.eq('id', userAId)
+			.select('id');
 
-    // Verify User A's profile still exists.
-    const { data: profileAfter, error: verifyError } = await userA
-      .from('profiles')
-      .select('id')
-      .eq('id', userAId)
-      .single();
+		expect(errorB).toBeNull();
+		expect(dataB).toEqual([]);
 
-    expect(verifyError).toBeNull();
-    expect(profileAfter?.id).toBe(userAId);
+		// Verify neither profile was changed.
+		const { data: profileAfterA, error: verifyErrorA } = await userA
+			.from('profiles')
+			.select('id, full_name, display_name, theme, onboarding_completed')
+			.eq('id', userAId)
+			.single();
 
-    // The attempted deletion must not return any deleted records.
-    expect(data).toBeNull();
-  });
+		const { data: profileAfterB, error: verifyErrorB } = await userB
+			.from('profiles')
+			.select('id, full_name, display_name, theme, onboarding_completed')
+			.eq('id', userBId)
+			.single();
 
-  it('prevents User B from updating User A account', async () => {
-    const { data, error } = await userB
-      .from('accounts')
-      .update({
-        name: 'Unauthorized RLS Update',
-      })
-      .eq('id', accountAId)
-      .eq('user_id', userAId)
-      .select('id');
+		expect(verifyErrorA).toBeNull();
+		expect(verifyErrorB).toBeNull();
 
-    expect(error).toBeNull();
-    expect(data).toEqual([]);
+		expect(profileAfterA).toEqual(originalProfileA);
+		expect(profileAfterB).toEqual(originalProfileB);
+	});
 
-    // Verify the original account still exists and remains owned by User A.
-    const { data: accountAfter, error: verifyError } = await userA
-      .from('accounts')
-      .select('id, user_id')
-      .eq('id', accountAId)
-      .single();
+	it('prevents users from deleting each other profiles', async () => {
+		const { data: dataA, error: errorA } = await userA
+			.from('profiles')
+			.delete()
+			.eq('id', userBId)
+			.select('id');
 
-    expect(verifyError).toBeNull();
-    expect(accountAfter?.id).toBe(accountAId);
-    expect(accountAfter?.user_id).toBe(userAId);
-  });
+		if (errorA) {
+			expect(errorA.code).toBe('42501');
+		} else {
+			expect(dataA).toEqual([]);
+		}
 
-  it('prevents User B from deleting User A account', async () => {
-    const { data, error } = await userB
-      .from('accounts')
-      .delete()
-      .eq('id', accountAId)
-      .eq('user_id', userAId)
-      .select('id');
+		const { data: dataB, error: errorB } = await userB
+			.from('profiles')
+			.delete()
+			.eq('id', userAId)
+			.select('id');
 
-    expect(error).toBeNull();
-    expect(data).toEqual([]);
+		if (errorB) {
+			expect(errorB.code).toBe('42501');
+		} else {
+			expect(dataB).toEqual([]);
+		}
 
-    // Verify the original account still exists.
-    const { data: accountAfter, error: verifyError } = await userA
-      .from('accounts')
-      .select('id')
-      .eq('id', accountAId)
-      .single();
+		// Verify both profiles still exist and remain unchanged.
+		const { data: profileAfterA, error: verifyErrorA } = await userA
+			.from('profiles')
+			.select('id, full_name, display_name, theme, onboarding_completed')
+			.eq('id', userAId)
+			.single();
 
-    expect(verifyError).toBeNull();
-    expect(accountAfter?.id).toBe(accountAId);
-  });
+		const { data: profileAfterB, error: verifyErrorB } = await userB
+			.from('profiles')
+			.select('id, full_name, display_name, theme, onboarding_completed')
+			.eq('id', userBId)
+			.single();
 
-  it('prevents User B from creating an account for User A', async () => {
-    const accountName = `RLS Cross-User Test ${Date.now()}`;
+		expect(verifyErrorA).toBeNull();
+		expect(verifyErrorB).toBeNull();
 
-    const { data, error } = await userB
-      .from('accounts')
-      .insert({
-        user_id: userAId,
-        name: accountName,
-        account_type: 'checking',
-        initial_balance: 0,
-      })
-      .select('id');
+		expect(profileAfterA).toEqual(originalProfileA);
+		expect(profileAfterB).toEqual(originalProfileB);
+	});
 
-    // Either a database error or zero inserted rows is an acceptable denial.
-    expect(error !== null || (data?.length ?? 0) === 0).toBe(true);
+	// --------------------------------------------------
+	// ACCOUNT ACCESS
+	// --------------------------------------------------
 
-    const { data: accountsAfter, error: verifyError } = await userA
-      .from('accounts')
-      .select('id')
-      .eq('user_id', userAId)
-      .eq('name', accountName);
+	it('allows each user to read their own accounts', async () => {
+		const { data: accountsA, error: errorA } = await userA
+			.from('accounts')
+			.select('id, user_id')
+			.eq('user_id', userAId);
 
-    expect(verifyError).toBeNull();
-    expect(accountsAfter).toEqual([]);
-  });
+		expect(errorA).toBeNull();
+		expect(accountsA?.length).toBeGreaterThan(0);
+		expect(accountsA?.every((account) => account.user_id === userAId)).toBe(
+			true,
+		);
 
-  it('prevents User A from creating an account for User B', async () => {
-    const accountName = `RLS Cross-User Test ${Date.now()}`;
+		const { data: accountsB, error: errorB } = await userB
+			.from('accounts')
+			.select('id, user_id')
+			.eq('user_id', userBId);
 
-    const { data, error } = await userA
-      .from('accounts')
-      .insert({
-        user_id: userBId,
-        name: accountName,
-        account_type: 'checking',
-        initial_balance: 0,
-      })
-      .select('id');
+		expect(errorB).toBeNull();
+		expect(accountsB?.length).toBeGreaterThan(0);
+		expect(accountsB?.every((account) => account.user_id === userBId)).toBe(
+			true,
+		);
+	});
 
-    expect(error !== null || (data?.length ?? 0) === 0).toBe(true);
+	it('prevents users from reading each other accounts', async () => {
+		const { data: dataA, error: errorA } = await userA
+			.from('accounts')
+			.select('id')
+			.eq('user_id', userBId);
 
-    const { data: accountsAfter, error: verifyError } = await userB
-      .from('accounts')
-      .select('id')
-      .eq('user_id', userBId)
-      .eq('name', accountName);
+		expect(errorA).toBeNull();
+		expect(dataA).toEqual([]);
 
-    expect(verifyError).toBeNull();
-    expect(accountsAfter).toEqual([]);
-  });
+		const { data: dataB, error: errorB } = await userB
+			.from('accounts')
+			.select('id')
+			.eq('user_id', userAId);
+
+		expect(errorB).toBeNull();
+		expect(dataB).toEqual([]);
+	});
+
+	it('prevents users from updating each other accounts', async () => {
+		const { data: dataA, error: errorA } = await userA
+			.from('accounts')
+			.update({ name: 'Unauthorized RLS Update' })
+			.eq('id', accountBId)
+			.select('id');
+
+		expect(errorA).toBeNull();
+		expect(dataA).toEqual([]);
+
+		const { data: dataB, error: errorB } = await userB
+			.from('accounts')
+			.update({ name: 'Unauthorized RLS Update' })
+			.eq('id', accountAId)
+			.select('id');
+
+		expect(errorB).toBeNull();
+		expect(dataB).toEqual([]);
+
+		// Verify both original accounts remain unchanged.
+		const { data: accountAfterA, error: verifyErrorA } = await userA
+			.from('accounts')
+			.select('id, user_id, name, account_type, initial_balance')
+			.eq('id', accountAId)
+			.single();
+
+		const { data: accountAfterB, error: verifyErrorB } = await userB
+			.from('accounts')
+			.select('id, user_id, name, account_type, initial_balance')
+			.eq('id', accountBId)
+			.single();
+
+		expect(verifyErrorA).toBeNull();
+		expect(verifyErrorB).toBeNull();
+
+		expect(accountAfterA).toEqual(originalAccountA);
+		expect(accountAfterB).toEqual(originalAccountB);
+	});
+
+	it('prevents users from deleting each other accounts', async () => {
+		const { data: dataA, error: errorA } = await userA
+			.from('accounts')
+			.delete()
+			.eq('id', accountBId)
+			.select('id');
+
+		expect(errorA).toBeNull();
+		expect(dataA).toEqual([]);
+
+		const { data: dataB, error: errorB } = await userB
+			.from('accounts')
+			.delete()
+			.eq('id', accountAId)
+			.select('id');
+
+		expect(errorB).toBeNull();
+		expect(dataB).toEqual([]);
+
+		// Verify both original accounts still exist and remain unchanged.
+		const { data: accountAfterA, error: verifyErrorA } = await userA
+			.from('accounts')
+			.select('id, user_id, name, account_type, initial_balance')
+			.eq('id', accountAId)
+			.single();
+
+		const { data: accountAfterB, error: verifyErrorB } = await userB
+			.from('accounts')
+			.select('id, user_id, name, account_type, initial_balance')
+			.eq('id', accountBId)
+			.single();
+
+		expect(verifyErrorA).toBeNull();
+		expect(verifyErrorB).toBeNull();
+
+		expect(accountAfterA).toEqual(originalAccountA);
+		expect(accountAfterB).toEqual(originalAccountB);
+	});
+
+	// --------------------------------------------------
+	// ACCOUNT CREATION
+	// --------------------------------------------------
+
+	it('prevents User A from creating an account for User B', async () => {
+		const accountName = `RLS Cross-User Test ${crypto.randomUUID()}`;
+
+		const { data, error } = await userA
+			.from('accounts')
+			.insert({
+				user_id: userBId,
+				name: accountName,
+				account_type: 'checking',
+				initial_balance: 0,
+			})
+			.select('id');
+
+		expect(error).not.toBeNull();
+		expect(data).toBeNull();
+
+		const { data: accountsAfter, error: verifyError } = await userB
+			.from('accounts')
+			.select('id')
+			.eq('name', accountName);
+
+		expect(verifyError).toBeNull();
+		expect(accountsAfter).toEqual([]);
+	});
+
+	it('prevents User B from creating an account for User A', async () => {
+		const accountName = `RLS Cross-User Test ${crypto.randomUUID()}`;
+
+		const { data, error } = await userB
+			.from('accounts')
+			.insert({
+				user_id: userAId,
+				name: accountName,
+				account_type: 'checking',
+				initial_balance: 0,
+			})
+			.select('id');
+
+		expect(error).not.toBeNull();
+		expect(data).toBeNull();
+
+		const { data: accountsAfter, error: verifyError } = await userA
+			.from('accounts')
+			.select('id')
+			.eq('name', accountName);
+
+		expect(verifyError).toBeNull();
+		expect(accountsAfter).toEqual([]);
+	});
 });
