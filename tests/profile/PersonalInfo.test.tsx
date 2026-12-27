@@ -255,7 +255,7 @@ describe('PersonalInfo', () => {
 		});
 
 		it('exits edit mode after a successful save', async () => {
-			render(<PersonalInfo {...defaultProps} />);
+			const { rerender } = render(<PersonalInfo {...defaultProps} />);
 
 			fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
 
@@ -268,9 +268,29 @@ describe('PersonalInfo', () => {
 			);
 
 			await waitFor(() => {
+				expect(mockOnSave).toHaveBeenCalledWith({
+					fullName: 'Updated Name',
+					displayName: 'Bryan',
+				});
+			});
+
+			// Simulate the server returning the successfully saved values.
+			rerender(
+				<PersonalInfo
+					{...defaultProps}
+					fullName="Updated Name"
+					displayName="Bryan"
+				/>,
+			);
+
+			await waitFor(() => {
 				expect(screen.getByText('Updated Name')).toBeInTheDocument();
 				expect(screen.getByText('View mode')).toBeInTheDocument();
 			});
+
+			expect(
+				screen.queryByLabelText('Full Name'),
+			).not.toBeInTheDocument();
 		});
 
 		it('allows saving again after the display name is cleared and becomes null', async () => {
