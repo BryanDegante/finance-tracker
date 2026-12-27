@@ -13,14 +13,38 @@ vi.mock('@gsap/react', () => ({
 	useGSAP: vi.fn(),
 }));
 
-vi.mock('gsap', () => ({
-	default: {
-		timeline: vi.fn(() => {
-			const timeline = {
-				to: vi.fn(() => timeline),
-			};
+const { mockAnimation, mockTimeline, mockTimelineOptions } = vi.hoisted(() => {
+	const animation: { onComplete: (() => void) | null } = {
+		onComplete: null,
+	};
+
+	const timeline = {
+		to: vi.fn((_target: unknown, options?: { onComplete?: () => void }) => {
+			if (options?.onComplete) {
+				animation.onComplete = options.onComplete;
+			}
 
 			return timeline;
+		}),
+	};
+
+	return {
+		mockAnimation: animation,
+		mockTimeline: timeline,
+		mockTimelineOptions: vi.fn(),
+	};
+});
+
+vi.mock('gsap', () => ({
+	default: {
+		timeline: vi.fn((options?: { onComplete?: () => void }) => {
+			mockTimelineOptions(options);
+
+			if (options?.onComplete) {
+				mockAnimation.onComplete = options.onComplete;
+			}
+
+			return mockTimeline;
 		}),
 	},
 }));
@@ -53,6 +77,7 @@ const closeButton = () => screen.getByRole('button', { name: /close modal/i });
 describe('EditAccountModal', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+		mockAnimation.onComplete = null;
 	});
 
 	afterEach(() => {
@@ -431,27 +456,45 @@ describe('EditAccountModal', () => {
 	});
 
 	describe('Closing', () => {
-		it('calls onClose when Cancel is clicked', async () => {
+		it('calls onClose after the Cancel close animation completes', async () => {
 			const user = userEvent.setup();
 			const onClose = vi.fn();
 
 			renderModal({ onClose });
 
+			const timelineCallsBeforeClose =
+				mockTimelineOptions.mock.calls.length;
+
 			await user.click(cancelButton());
 
-			expect(onClose).not.toHaveBeenCalled();
+			expect(mockTimelineOptions).toHaveBeenCalledTimes(
+				timelineCallsBeforeClose + 1,
+			);
+			expect(mockAnimation.onComplete).toEqual(expect.any(Function));
+
+			mockAnimation.onComplete?.();
+
+			expect(onClose).toHaveBeenCalledTimes(1);
 		});
 
-		it('calls onClose when Escape is pressed', () => {
+		it('calls onClose after the Escape close animation completes', () => {
 			const onClose = vi.fn();
 
 			renderModal({ onClose });
 
+			const timelineCallsBeforeClose =
+				mockTimelineOptions.mock.calls.length;
+
 			fireEvent.keyDown(document, { key: 'Escape' });
 
-			// The modal uses a GSAP timeline to finish closing.
-			// This test verifies the Escape event does not throw.
-			expect(screen.getByRole('dialog')).toBeInTheDocument();
+			expect(mockTimelineOptions).toHaveBeenCalledTimes(
+				timelineCallsBeforeClose + 1,
+			);
+			expect(mockAnimation.onComplete).toEqual(expect.any(Function));
+
+			mockAnimation.onComplete?.();
+
+			expect(onClose).toHaveBeenCalledTimes(1);
 		});
 
 		it('does not close when Escape is pressed while saving', async () => {
@@ -473,9 +516,15 @@ describe('EditAccountModal', () => {
 			await user.type(nameInput(), 'Updated Account');
 			await user.click(saveButton());
 
+			const timelineCallsBeforeEscape =
+				mockTimelineOptions.mock.calls.length;
+
 			fireEvent.keyDown(document, { key: 'Escape' });
 
 			expect(onClose).not.toHaveBeenCalled();
+			expect(mockTimelineOptions).toHaveBeenCalledTimes(
+				timelineCallsBeforeEscape,
+			);
 
 			resolveSave();
 		});
