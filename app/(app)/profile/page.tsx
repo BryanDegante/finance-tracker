@@ -28,6 +28,7 @@ export default async function Profile() {
 				/>
 				<EmailAddress emailAddress={email} onSave={updateEmailAction} />
 				<DeleteAccount
+					userId={user.id}
 					userEmail={email}
 					onDeleteAccount={deleteAccountAction}
 				/>

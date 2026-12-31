@@ -3,16 +3,24 @@
 import { useState } from 'react';
 
 interface DeleteAccountProps {
-	onDeleteAccount?: () => Promise<void> | void;
-	userEmail?: string;
+	onDeleteAccount: (input: {
+		userId: string;
+		email: string;
+		confirmationPhrase: string;
+		password: string;
+	}) => Promise<void>;
+	userId: string;
+	userEmail: string;
 }
 
 export default function DeleteAccount({
 	onDeleteAccount,
+	userId,
 	userEmail,
 }: DeleteAccountProps) {
 	const [isConfirming, setIsConfirming] = useState(false);
 	const [confirmInput, setConfirmInput] = useState('');
+	const [password, setPassword] = useState('');
 	const [isDeleting, setIsDeleting] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
@@ -20,21 +28,21 @@ export default function DeleteAccount({
 	const canConfirm = confirmInput.trim() === requiredPhrase;
 
 	async function handleDelete() {
-		if (!canConfirm || isDeleting) return;
-
-		if (!onDeleteAccount) {
-			setError('Account deletion is not available yet.');
-			return;
-		}
+		if (!canConfirm || !password || isDeleting) return;
 
 		setIsDeleting(true);
 		setError(null);
 
 		try {
-			await onDeleteAccount();
+			await onDeleteAccount({
+				userId,
+				email: userEmail,
+				confirmationPhrase: confirmInput.trim(),
+				password,
+			});
 		} catch {
 			setError(
-				'Something went wrong while deleting your account. Please try again.',
+				'Something went wrong while deleting your account. Please check your password and try again.',
 			);
 			setIsDeleting(false);
 		}
@@ -45,6 +53,7 @@ export default function DeleteAccount({
 
 		setIsConfirming(false);
 		setConfirmInput('');
+		setPassword('');
 		setError(null);
 	}
 
@@ -62,19 +71,9 @@ export default function DeleteAccount({
 				</h2>
 
 				<p className="mt-2 text-sm leading-relaxed text-text-secondary">
-					Permanently remove your account
-					{userEmail && (
-						<>
-							{' '}
-							(
-							<span className="font-semibold text-text-primary">
-								{userEmail}
-							</span>
-							)
-						</>
-					)}
-					, along with your budgets, transactions, and saved
-					preferences. This action cannot be undone.
+					Permanently remove your account ({userEmail}), along with your
+					budgets, transactions, and saved preferences. This action
+					cannot be undone.
 				</p>
 			</div>
 
@@ -125,6 +124,29 @@ export default function DeleteAccount({
 						/>
 					</div>
 
+					<div className="flex flex-col gap-2">
+						<label
+							htmlFor="delete-account-password"
+							className="text-sm font-semibold text-text-primary"
+						>
+							Enter your current password
+						</label>
+
+						<input
+							id="delete-account-password"
+							type="password"
+							value={password}
+							onChange={(event) => {
+								setPassword(event.target.value);
+								setError(null);
+							}}
+							autoComplete="current-password"
+							maxLength={1024}
+							disabled={isDeleting}
+							className="w-full max-w-xs rounded-cozy-sm border border-border bg-card px-4 py-3 text-sm text-text-primary outline-none transition-colors focus:border-danger focus:ring-2 focus:ring-danger/20 disabled:cursor-not-allowed disabled:opacity-60"
+						/>
+					</div>
+
 					{error && (
 						<p
 							id="delete-account-error"
@@ -148,7 +170,7 @@ export default function DeleteAccount({
 						<button
 							type="button"
 							onClick={handleDelete}
-							disabled={!canConfirm || isDeleting}
+							disabled={!canConfirm || !password || isDeleting}
 							aria-busy={isDeleting}
 							className="cursor-pointer rounded-cozy-sm border border-danger bg-danger px-4 py-2 text-sm font-semibold text-text-on-danger transition-colors hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
 						>

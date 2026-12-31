@@ -5,6 +5,7 @@ import { cookies } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { redirect } from 'next/navigation';
+import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 
 type UpdateProfileInput = {
 	fullName: string;
@@ -71,6 +72,7 @@ export async function updateEmailAction(newEmail: string): Promise<void> {
 	if (typeof newEmail !== 'string' || !newEmail.trim()) {
 		throw new Error('Please enter a valid email address.');
 	}
+
 	const email = newEmail.trim();
 
 	if (email.length > 254) {
@@ -82,6 +84,7 @@ export async function updateEmailAction(newEmail: string): Promise<void> {
 	if (!emailRegex.test(email)) {
 		throw new Error('Please enter a valid email address.');
 	}
+
 	const cookieStore = await cookies();
 	const supabase = createClient(cookieStore);
 
@@ -93,9 +96,11 @@ export async function updateEmailAction(newEmail: string): Promise<void> {
 	if (authError || !user) {
 		throw new Error('You must be signed in to change your email.');
 	}
+
 	if (user.email?.toLowerCase() === email.toLowerCase()) {
 		throw new Error('This is already your current email address.');
 	}
+
 	const { error: updateError } = await supabase.auth.updateUser({
 		email,
 	});
@@ -104,10 +109,37 @@ export async function updateEmailAction(newEmail: string): Promise<void> {
 		console.error('Email update failed:', updateError.code);
 		throw new Error('Unable to update your email. Please try again.');
 	}
+
 	revalidatePath('/profile');
 }
 
-export async function deleteAccountAction(): Promise<void> {
+type DeleteAccountInput = {
+	userId: string;
+	email: string;
+	confirmationPhrase: string;
+	password: string;
+};
+
+export async function deleteAccountAction(
+	input: DeleteAccountInput,
+): Promise<void> {
+	if (
+		!input ||
+		typeof input.userId !== 'string' ||
+		typeof input.email !== 'string' ||
+		typeof input.confirmationPhrase !== 'string' ||
+		typeof input.password !== 'string' ||
+		!input.userId.trim() ||
+		!input.email.trim() ||
+		input.email.trim().length > 254 ||
+		!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email.trim()) ||
+		input.confirmationPhrase !== 'DELETE' ||
+		!input.password ||
+		input.password.length > 1024
+	) {
+		throw new Error('Unable to verify account deletion.');
+	}
+
 	const cookieStore = await cookies();
 	const supabase = createClient(cookieStore);
 
@@ -116,8 +148,45 @@ export async function deleteAccountAction(): Promise<void> {
 		error: authError,
 	} = await supabase.auth.getUser();
 
-	if (authError || !user) {
-		throw new Error('You must be signed in to delete your account.');
+	if (
+		authError ||
+		!user ||
+		!user.email ||
+		user.id !== input.userId ||
+		user.email.toLowerCase() !== input.email.trim().toLowerCase()
+	) {
+		throw new Error('Unable to verify account deletion.');
+	}
+
+	const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+	const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+
+	if (!supabaseUrl || !supabaseKey) {
+		console.error('Supabase authentication configuration is missing.');
+		throw new Error('Account deletion is temporarily unavailable.');
+	}
+
+	const verificationClient = createSupabaseClient(supabaseUrl, supabaseKey, {
+		auth: {
+			persistSession: false,
+			autoRefreshToken: false,
+			detectSessionInUrl: false,
+		},
+	});
+
+	const { data: verificationData, error: verificationError } =
+		await verificationClient.auth.signInWithPassword({
+			email: user.email,
+			password: input.password,
+		});
+
+	if (
+		verificationError ||
+		verificationData.user?.id !== user.id ||
+		!verificationData.user.email ||
+		verificationData.user.email.toLowerCase() !== user.email.toLowerCase()
+	) {
+		throw new Error('Unable to verify account deletion.');
 	}
 
 	const admin = createAdminClient();

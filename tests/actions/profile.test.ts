@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
 	mockCreateClient,
 	mockCreateAdminClient,
+	mockCreateSupabaseClient,
 	mockCookies,
 	mockRevalidatePath,
 	mockRedirect,
@@ -15,9 +16,11 @@ const {
 	mockUpdateUser,
 	mockDeleteUser,
 	mockSignOut,
+	mockSignInWithPassword,
 } = vi.hoisted(() => ({
 	mockCreateClient: vi.fn(),
 	mockCreateAdminClient: vi.fn(),
+	mockCreateSupabaseClient: vi.fn(),
 	mockCookies: vi.fn(),
 	mockRevalidatePath: vi.fn(),
 	mockRedirect: vi.fn(),
@@ -30,6 +33,7 @@ const {
 	mockUpdateUser: vi.fn(),
 	mockDeleteUser: vi.fn(),
 	mockSignOut: vi.fn(),
+	mockSignInWithPassword: vi.fn(),
 }));
 
 vi.mock('@/utils/supabase/server', () => ({
@@ -38,6 +42,10 @@ vi.mock('@/utils/supabase/server', () => ({
 
 vi.mock('@/utils/supabase/admin', () => ({
 	createAdminClient: mockCreateAdminClient,
+}));
+
+vi.mock('@supabase/supabase-js', () => ({
+	createClient: mockCreateSupabaseClient,
 }));
 
 vi.mock('next/headers', () => ({
@@ -390,8 +398,21 @@ describe('updateEmailAction', () => {
 });
 
 describe('deleteAccountAction', () => {
+	const validInput = {
+		userId: 'user-123',
+		email: 'delete-test@example.com',
+		confirmationPhrase: 'DELETE',
+		password: 'correct-password',
+	};
+
 	beforeEach(() => {
 		vi.clearAllMocks();
+
+		vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://example.supabase.co');
+		vi.stubEnv(
+			'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
+			'test-publishable-key',
+		);
 
 		mockCookies.mockResolvedValue({});
 
@@ -410,7 +431,23 @@ describe('deleteAccountAction', () => {
 			},
 		});
 
+		mockCreateSupabaseClient.mockReturnValue({
+			auth: {
+				signInWithPassword: mockSignInWithPassword,
+			},
+		});
+
 		mockGetUser.mockResolvedValue({
+			data: {
+				user: {
+					id: 'user-123',
+					email: 'delete-test@example.com',
+				},
+			},
+			error: null,
+		});
+
+		mockSignInWithPassword.mockResolvedValue({
 			data: {
 				user: {
 					id: 'user-123',
@@ -430,36 +467,262 @@ describe('deleteAccountAction', () => {
 		});
 	});
 
-	describe('Authentication', () => {
+	afterEach(() => {
+		vi.unstubAllEnvs();
+	});
+
+	describe('Input validation', () => {
+		it('rejects missing input', async () => {
+			await expect(deleteAccountAction(null as never)).rejects.toThrow(
+				'Unable to verify account deletion.',
+			);
+
+			expect(mockCreateClient).not.toHaveBeenCalled();
+			expect(mockCreateAdminClient).not.toHaveBeenCalled();
+		});
+
+		it('rejects an invalid email address', async () => {
+			await expect(
+				deleteAccountAction({
+					...validInput,
+					email: 'not-an-email',
+				}),
+			).rejects.toThrow('Unable to verify account deletion.');
+
+			expect(mockCreateClient).not.toHaveBeenCalled();
+			expect(mockCreateAdminClient).not.toHaveBeenCalled();
+		});
+
+		it('rejects an email longer than 254 characters', async () => {
+			await expect(
+				deleteAccountAction({
+					...validInput,
+					email: `${'a'.repeat(243)}@example.com`,
+				}),
+			).rejects.toThrow('Unable to verify account deletion.');
+
+			expect(mockCreateClient).not.toHaveBeenCalled();
+			expect(mockCreateAdminClient).not.toHaveBeenCalled();
+		});
+
+		it('rejects an incorrect confirmation phrase', async () => {
+			await expect(
+				deleteAccountAction({
+					...validInput,
+					confirmationPhrase: 'delete',
+				}),
+			).rejects.toThrow('Unable to verify account deletion.');
+
+			expect(mockGetUser).not.toHaveBeenCalled();
+			expect(mockCreateAdminClient).not.toHaveBeenCalled();
+		});
+
+		it('rejects a missing password', async () => {
+			await expect(
+				deleteAccountAction({
+					...validInput,
+					password: '',
+				}),
+			).rejects.toThrow('Unable to verify account deletion.');
+
+			expect(mockCreateAdminClient).not.toHaveBeenCalled();
+		});
+
+		it('rejects a password longer than 1024 characters', async () => {
+			await expect(
+				deleteAccountAction({
+					...validInput,
+					password: 'a'.repeat(1025),
+				}),
+			).rejects.toThrow('Unable to verify account deletion.');
+
+			expect(mockCreateAdminClient).not.toHaveBeenCalled();
+		});
+	});
+
+	describe('Authentication and identity verification', () => {
 		it('rejects unauthenticated users', async () => {
 			mockGetUser.mockResolvedValue({
 				data: { user: null },
 				error: { message: 'Not authenticated' },
 			});
 
-			await expect(deleteAccountAction()).rejects.toThrow(
-				'You must be signed in to delete your account.',
+			await expect(deleteAccountAction(validInput)).rejects.toThrow(
+				'Unable to verify account deletion.',
+			);
+
+			expect(mockSignInWithPassword).not.toHaveBeenCalled();
+			expect(mockCreateAdminClient).not.toHaveBeenCalled();
+			expect(mockDeleteUser).not.toHaveBeenCalled();
+		});
+
+		it('rejects a mismatched user ID', async () => {
+			await expect(
+				deleteAccountAction({
+					...validInput,
+					userId: 'different-user',
+				}),
+			).rejects.toThrow('Unable to verify account deletion.');
+
+			expect(mockSignInWithPassword).not.toHaveBeenCalled();
+			expect(mockCreateAdminClient).not.toHaveBeenCalled();
+		});
+
+		it('rejects a mismatched email', async () => {
+			await expect(
+				deleteAccountAction({
+					...validInput,
+					email: 'different@example.com',
+				}),
+			).rejects.toThrow('Unable to verify account deletion.');
+
+			expect(mockSignInWithPassword).not.toHaveBeenCalled();
+			expect(mockCreateAdminClient).not.toHaveBeenCalled();
+		});
+
+		it('rejects an authenticated user without an email', async () => {
+			mockGetUser.mockResolvedValue({
+				data: {
+					user: {
+						id: 'user-123',
+						email: null,
+					},
+				},
+				error: null,
+			});
+
+			await expect(deleteAccountAction(validInput)).rejects.toThrow(
+				'Unable to verify account deletion.',
+			);
+
+			expect(mockSignInWithPassword).not.toHaveBeenCalled();
+			expect(mockCreateAdminClient).not.toHaveBeenCalled();
+		});
+
+		it('rejects an authenticated user without a matching email', async () => {
+			mockGetUser.mockResolvedValue({
+				data: {
+					user: {
+						id: 'user-123',
+						email: 'different@example.com',
+					},
+				},
+				error: null,
+			});
+
+			await expect(deleteAccountAction(validInput)).rejects.toThrow(
+				'Unable to verify account deletion.',
+			);
+
+			expect(mockSignInWithPassword).not.toHaveBeenCalled();
+			expect(mockCreateAdminClient).not.toHaveBeenCalled();
+		});
+	});
+
+	describe('Password verification', () => {
+		it('creates a separate non-persistent Supabase client', async () => {
+			await deleteAccountAction(validInput);
+
+			expect(mockCreateSupabaseClient).toHaveBeenCalledWith(
+				'https://example.supabase.co',
+				'test-publishable-key',
+				{
+					auth: {
+						persistSession: false,
+						autoRefreshToken: false,
+						detectSessionInUrl: false,
+					},
+				},
+			);
+		});
+
+		it('verifies the password using the authenticated email', async () => {
+			await deleteAccountAction(validInput);
+
+			expect(mockSignInWithPassword).toHaveBeenCalledWith({
+				email: 'delete-test@example.com',
+				password: 'correct-password',
+			});
+		});
+
+		it('rejects an incorrect password', async () => {
+			mockSignInWithPassword.mockResolvedValue({
+				data: { user: null },
+				error: { message: 'Invalid login credentials' },
+			});
+
+			await expect(deleteAccountAction(validInput)).rejects.toThrow(
+				'Unable to verify account deletion.',
 			);
 
 			expect(mockCreateAdminClient).not.toHaveBeenCalled();
 			expect(mockDeleteUser).not.toHaveBeenCalled();
 		});
+
+		it('rejects password verification for a different user', async () => {
+			mockSignInWithPassword.mockResolvedValue({
+				data: {
+					user: {
+						id: 'different-user',
+						email: 'delete-test@example.com',
+					},
+				},
+				error: null,
+			});
+
+			await expect(deleteAccountAction(validInput)).rejects.toThrow(
+				'Unable to verify account deletion.',
+			);
+
+			expect(mockCreateAdminClient).not.toHaveBeenCalled();
+			expect(mockDeleteUser).not.toHaveBeenCalled();
+		});
+
+		it('rejects password verification when the returned email does not match', async () => {
+			mockSignInWithPassword.mockResolvedValue({
+				data: {
+					user: {
+						id: 'user-123',
+						email: 'different@example.com',
+					},
+				},
+				error: null,
+			});
+
+			await expect(deleteAccountAction(validInput)).rejects.toThrow(
+				'Unable to verify account deletion.',
+			);
+
+			expect(mockCreateAdminClient).not.toHaveBeenCalled();
+			expect(mockDeleteUser).not.toHaveBeenCalled();
+		});
+
+		it('rejects when Supabase authentication configuration is missing', async () => {
+			vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', '');
+
+			await expect(deleteAccountAction(validInput)).rejects.toThrow(
+				'Account deletion is temporarily unavailable.',
+			);
+
+			expect(mockCreateSupabaseClient).not.toHaveBeenCalled();
+			expect(mockCreateAdminClient).not.toHaveBeenCalled();
+		});
 	});
 
 	describe('Account deletion', () => {
-		it('deletes the authenticated user', async () => {
-			await deleteAccountAction();
+		it('deletes the authenticated user after successful verification', async () => {
+			await deleteAccountAction(validInput);
 
 			expect(mockDeleteUser).toHaveBeenCalledWith('user-123');
 		});
 
-		it('does not sign out or redirect if deletion fails', async () => {
+		it('does not delete the account if admin deletion fails', async () => {
 			mockDeleteUser.mockResolvedValue({
 				data: { user: null },
 				error: { code: 'DELETE_FAILED' },
 			});
 
-			await expect(deleteAccountAction()).rejects.toThrow(
+			await expect(deleteAccountAction(validInput)).rejects.toThrow(
 				'Unable to delete your account. Please try again.',
 			);
 
@@ -468,7 +731,7 @@ describe('deleteAccountAction', () => {
 		});
 
 		it('signs out locally after successful deletion', async () => {
-			await deleteAccountAction();
+			await deleteAccountAction(validInput);
 
 			expect(mockSignOut).toHaveBeenCalledWith({
 				scope: 'local',
@@ -476,7 +739,7 @@ describe('deleteAccountAction', () => {
 		});
 
 		it('redirects to the home page after successful deletion', async () => {
-			await deleteAccountAction();
+			await deleteAccountAction(validInput);
 
 			expect(mockRedirect).toHaveBeenCalledWith('/');
 		});
@@ -486,7 +749,7 @@ describe('deleteAccountAction', () => {
 				error: { message: 'Sign out failed' },
 			});
 
-			await deleteAccountAction();
+			await deleteAccountAction(validInput);
 
 			expect(mockRedirect).toHaveBeenCalledWith('/');
 		});
