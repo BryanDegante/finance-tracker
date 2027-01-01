@@ -27,6 +27,8 @@
   --color-text-secondary: #795548;
   --color-text-muted: #8c8179;
   --color-text-on-primary: #3d2922;
+  --color-text-on-secondary: #30271f;
+  --color-text-on-danger: #ffffff;
 
   /* Borders */
   --color-border: #e4d8cc;
@@ -73,8 +75,9 @@
 
   --color-text-primary: #49372e;
   --color-text-secondary: #795548;
-  --color-text-muted: #8c8179;
-  --color-text-on-primary: #3d2922;
+  --color-text-muted: #76685f;
+  --color-text-on-secondary: #30271f;
+  --color-text-on-danger: #ffffff;
 
   --color-border: #e4d8cc;
   --color-border-hover: #cbb9aa;
@@ -114,6 +117,8 @@
   --color-text-secondary: #c2b5ab;
   --color-text-muted: #94867d;
   --color-text-on-primary: #1e1714;
+    --color-text-on-secondary: #1e1714;
+      --color-text-on-danger: #1e1714;
 
   /* Borders: Warm Dark Outline */
   --color-border: #42342e;
@@ -130,6 +135,7 @@
   --shadow-cozy: 0 4px 16px -4px rgba(0, 0, 0, 0.5);
   --shadow-cozy-lg: 0 12px 32px -8px rgba(0, 0, 0, 0.7);
 }
+
 /* 3. Deep Forest / Woodland Grove  */
 .forest {
   color-scheme: dark;
@@ -155,6 +161,8 @@
   --color-text-secondary: #a3b8a7;
   --color-text-muted: #758a7a;
   --color-text-on-primary: #121b16;
+    --color-text-on-secondary: #121b16;
+      --color-text-on-danger: #121b16;
 
   /* Borders: Deep Woodland Bark */
   --color-border: #2e4237;
@@ -197,6 +205,8 @@
   --color-text-secondary: #9cb5c2;
   --color-text-muted: #728a96;
   --color-text-on-primary: #12191f;
+    --color-text-on-secondary: #151e24;
+      --color-text-on-danger: #151e24;
 
   /* Borders: Deep Sea Slate */
   --color-border: #2c3e4a;
@@ -213,6 +223,7 @@
   --shadow-cozy: 0 4px 16px -4px rgba(0, 0, 0, 0.45);
   --shadow-cozy-lg: 0 12px 32px -8px rgba(0, 0, 0, 0.65);
 }
+
 /* 5. Honey Warmth / Amber Wood (.honey) */
 .honey {
   color-scheme: light;
@@ -237,7 +248,9 @@
   --color-text-primary: #3d2217;
   --color-text-secondary: #6e4332;
   --color-text-muted: #8c6150;
-  --color-text-on-primary: #ffffff;
+  --color-text-on-primary: #3d2217;
+    --color-text-on-secondary: #3d2217;
+    --color-text-on-danger: #ffffff;
 
   /* Borders: Warm Honey Sandstone */
   --color-border: #ebd7c1;
@@ -279,7 +292,9 @@
   --color-text-primary: #fbeee8;
   --color-text-secondary: #d4b5ac;
   --color-text-muted: #a68981;
-  --color-text-on-primary: #ffffff;
+  --color-text-on-primary: #201214;
+  --color-text-on-secondary: #201214;
+  --color-text-on-danger: #201214;
 
   /* Borders: Deep Crimson Outline */
   --color-border: #4d2a2f;
@@ -311,8 +326,8 @@ body {
 
 * {
   box-sizing: border-box;
-    scrollbar-width: thin;
-      scrollbar-color: var(--color-border) var(--color-background);
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) var(--color-background);
 }
 
 @keyframes skeleton-shimmer {
@@ -324,7 +339,7 @@ body {
 .skeleton-shimmer {
   position: relative;
   overflow: hidden;
-  background: var(--color-muted);
+  background: var(--color-card-muted);
 }
 
 .skeleton-shimmer::after {
@@ -369,4 +384,3 @@ body {
 ::-webkit-scrollbar-thumb:active {
   background-color: var(--color-primary);
 }
-

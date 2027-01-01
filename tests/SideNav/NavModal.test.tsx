@@ -1,270 +1,323 @@
-import { render, screen, fireEvent, within, cleanup } from '@testing-library/react';
+import {
+	render,
+	screen,
+	fireEvent,
+	within,
+	cleanup,
+	waitFor,
+} from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import NavModal from '../../components/UI/SideNav/NavModal';
 
+// Mock GSAP so animations complete deterministically in tests.
+vi.mock('gsap', () => {
+	const gsap = {
+		context: vi.fn((callback: () => void) => {
+			callback();
+
+			return {
+				revert: vi.fn(),
+			};
+		}),
+
+		fromTo: vi.fn(),
+
+		to: vi.fn((_target: unknown, vars: { onComplete?: () => void }) => {
+			vars.onComplete?.();
+			return {};
+		}),
+
+		killTweensOf: vi.fn(),
+	};
+
+	return { default: gsap };
+});
+
 vi.mock('next/navigation', () => ({
-  usePathname: () => '/dashboard',
+	usePathname: () => '/dashboard',
 }));
 
 vi.mock('next/link', () => ({
-  default: ({
-    href,
-    children,
-    ...props
-  }: React.ComponentProps<'a'> & { href: string }) => (
-    <a href={href} {...props}>
-      {children}
-    </a>
-  ),
+	default: ({
+		href,
+		children,
+		...props
+	}: React.ComponentProps<'a'> & { href: string }) => (
+		<a href={href} {...props}>
+			{children}
+		</a>
+	),
 }));
 
 vi.mock('next/image', () => ({
-  default: ({
-    fill,
-    ...props
-  }: React.ComponentProps<'img'> & { fill?: boolean }) => (
-    <img {...props} />
-  ),
+	default: ({
+		fill,
+		...props
+	}: React.ComponentProps<'img'> & { fill?: boolean }) => <img {...props} />,
 }));
 
 vi.mock('@/app/actions/auth', () => ({
-  logoutAction: vi.fn(),
+	logoutAction: vi.fn(),
 }));
 
 describe('NavModal', () => {
-  beforeEach(() => {
-    document.body.style.overflow = '';
-  });
+	beforeEach(() => {
+		document.body.style.overflow = '';
+	});
 
-  afterEach(() => {
-    cleanup();
-    document.body.style.overflow = '';
-    vi.clearAllMocks();
-  });
+	afterEach(() => {
+		cleanup();
+		document.body.style.overflow = '';
+		vi.clearAllMocks();
+	});
 
-  const openNavigation = () => {
-    fireEvent.click(
-      screen.getByRole('button', { name: /open navigation menu/i })
-    );
-  };
+	const openNavigation = () => {
+		fireEvent.click(
+			screen.getByRole('button', {
+				name: /open navigation menu/i,
+			}),
+		);
+	};
 
-  const getDialog = () =>
-    screen.getByRole('dialog', { name: /budgetier/i });
+	const getDialog = () => screen.getByRole('dialog', { name: /budgetier/i });
 
-  it('renders the mobile header', () => {
-    render(<NavModal />);
+	it('renders the mobile header', () => {
+		render(<NavModal />);
 
-    expect(
-      screen.getByRole('button', { name: /open navigation menu/i })
-    ).toBeInTheDocument();
+		expect(
+			screen.getByRole('button', {
+				name: /open navigation menu/i,
+			}),
+		).toBeInTheDocument();
 
-    expect(screen.getByText('Budgetier')).toBeInTheDocument();
-  });
+		expect(screen.getByText('Budgetier')).toBeInTheDocument();
+	});
 
-  it('does not render the drawer initially', () => {
-    render(<NavModal />);
+	it('does not render the drawer initially', () => {
+		render(<NavModal />);
 
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  });
+		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+	});
 
-  it('opens the navigation drawer when the menu button is clicked', () => {
-    render(<NavModal />);
+	it('opens the navigation drawer when the menu button is clicked', () => {
+		render(<NavModal />);
 
-    openNavigation();
+		openNavigation();
 
-    expect(getDialog()).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: /open navigation menu/i })
-    ).toHaveAttribute('aria-expanded', 'true');
-  });
+		expect(getDialog()).toBeInTheDocument();
 
-  it('closes the drawer when the close button is clicked', () => {
-    render(<NavModal />);
+		expect(
+			screen.getByRole('button', {
+				name: /open navigation menu/i,
+			}),
+		).toHaveAttribute('aria-expanded', 'true');
+	});
 
-    openNavigation();
+	it('closes the drawer when the close button is clicked', async () => {
+		render(<NavModal />);
 
-    const dialog = getDialog();
+		openNavigation();
 
-    fireEvent.click(
-      within(dialog).getByRole('button', {
-        name: /close navigation menu/i,
-      })
-    );
+		fireEvent.click(
+			within(getDialog()).getByRole('button', {
+				name: /close navigation menu/i,
+			}),
+		);
 
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  });
+		await waitFor(() => {
+			expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+		});
+	});
 
-  it('closes the drawer when the backdrop is clicked', () => {
-    render(<NavModal />);
+	it('closes the drawer when the backdrop is clicked', async () => {
+		render(<NavModal />);
 
-    openNavigation();
+		openNavigation();
 
-    const closeButtons = screen.getAllByRole('button', {
-      name: /close navigation menu/i,
-    });
+		const closeButtons = screen.getAllByRole('button', {
+			name: /close navigation menu/i,
+		});
 
-    // The backdrop is the first button; the drawer close button is second.
-    fireEvent.click(closeButtons[0]);
+		// The backdrop is the first button.
+		fireEvent.click(closeButtons[0]);
 
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  });
+		await waitFor(() => {
+			expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+		});
+	});
 
-  it('closes the drawer when Escape is pressed', () => {
-    render(<NavModal />);
+	it('closes the drawer when Escape is pressed', async () => {
+		render(<NavModal />);
 
-    openNavigation();
+		openNavigation();
 
-    expect(getDialog()).toBeInTheDocument();
+		expect(getDialog()).toBeInTheDocument();
 
-    fireEvent.keyDown(document, { key: 'Escape' });
+		fireEvent.keyDown(document, { key: 'Escape' });
 
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  });
+		await waitFor(() => {
+			expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+		});
+	});
 
-  it('closes the drawer when a navigation link is clicked', () => {
-    render(<NavModal />);
+	it('closes the drawer when a navigation link is clicked', async () => {
+		render(<NavModal />);
 
-    openNavigation();
+		openNavigation();
 
-    fireEvent.click(
-      screen.getByRole('link', { name: 'Transactions' })
-    );
+		fireEvent.click(screen.getByRole('link', { name: 'Transactions' }));
 
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  });
+		await waitFor(() => {
+			expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+		});
+	});
 
-  it('locks body scrolling while the drawer is open', () => {
-    render(<NavModal />);
+	it('locks body scrolling while the drawer is open', async () => {
+		render(<NavModal />);
 
-    openNavigation();
+		openNavigation();
 
-    expect(document.body.style.overflow).toBe('hidden');
-  });
+		await waitFor(() => {
+			expect(document.body.style.overflow).toBe('hidden');
+		});
+	});
 
-  it('restores the previous body overflow value when the drawer closes', () => {
-    document.body.style.overflow = 'auto';
+	it('restores the previous body overflow value when the drawer closes', async () => {
+		document.body.style.overflow = 'auto';
 
-    render(<NavModal />);
+		render(<NavModal />);
 
-    openNavigation();
+		openNavigation();
 
-    expect(document.body.style.overflow).toBe('hidden');
+		await waitFor(() => {
+			expect(document.body.style.overflow).toBe('hidden');
+		});
 
-    fireEvent.keyDown(document, { key: 'Escape' });
+		fireEvent.keyDown(document, { key: 'Escape' });
 
-    expect(document.body.style.overflow).toBe('auto');
-  });
+		await waitFor(() => {
+			expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+			expect(document.body.style.overflow).toBe('auto');
+		});
+	});
 
-  it('moves focus to the close button when the drawer opens', () => {
-    render(<NavModal />);
+	it('moves focus to the close button when the drawer opens', async () => {
+		render(<NavModal />);
 
-    openNavigation();
+		openNavigation();
 
-    const closeButton = within(getDialog()).getByRole('button', {
-      name: /close navigation menu/i,
-    });
+		const closeButton = within(getDialog()).getByRole('button', {
+			name: /close navigation menu/i,
+		});
 
-    expect(closeButton).toHaveFocus();
-  });
+		await waitFor(() => {
+			expect(closeButton).toHaveFocus();
+		});
+	});
 
-  it('returns focus to the menu button when the drawer closes', () => {
-    render(<NavModal />);
+	it('returns focus to the menu button when the drawer closes', async () => {
+		render(<NavModal />);
 
-    const menuButton = screen.getByRole('button', {
-      name: /open navigation menu/i,
-    });
+		const menuButton = screen.getByRole('button', {
+			name: /open navigation menu/i,
+		});
 
-    openNavigation();
+		openNavigation();
 
-    fireEvent.click(
-      within(getDialog()).getByRole('button', {
-        name: /close navigation menu/i,
-      })
-    );
+		fireEvent.click(
+			within(getDialog()).getByRole('button', {
+				name: /close navigation menu/i,
+			}),
+		);
 
-    expect(menuButton).toHaveFocus();
-  });
+		await waitFor(() => {
+			expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+			expect(menuButton).toHaveFocus();
+		});
+	});
 
-  it('traps forward keyboard focus inside the drawer', () => {
-    render(<NavModal />);
+	it('traps forward keyboard focus inside the drawer', () => {
+		render(<NavModal />);
 
-    openNavigation();
+		openNavigation();
 
-    const dialog = getDialog();
+		const dialog = getDialog();
 
-    const logoutButton = within(dialog).getByRole('button', {
-      name: /logout/i,
-    });
+		const logoutButton = within(dialog).getByRole('button', {
+			name: /logout/i,
+		});
 
-    const closeButton = within(dialog).getByRole('button', {
-      name: /close navigation menu/i,
-    });
+		const closeButton = within(dialog).getByRole('button', {
+			name: /close navigation menu/i,
+		});
 
-    logoutButton.focus();
+		logoutButton.focus();
 
-    fireEvent.keyDown(document, { key: 'Tab' });
+		fireEvent.keyDown(document, { key: 'Tab' });
 
-    expect(closeButton).toHaveFocus();
-  });
+		expect(closeButton).toHaveFocus();
+	});
 
-  it('traps backward keyboard focus inside the drawer', () => {
-    render(<NavModal />);
+	it('traps backward keyboard focus inside the drawer', () => {
+		render(<NavModal />);
 
-    openNavigation();
+		openNavigation();
 
-    const dialog = getDialog();
+		const dialog = getDialog();
 
-    const logoutButton = within(dialog).getByRole('button', {
-      name: /logout/i,
-    });
+		const logoutButton = within(dialog).getByRole('button', {
+			name: /logout/i,
+		});
 
-    const closeButton = within(dialog).getByRole('button', {
-      name: /close navigation menu/i,
-    });
+		const closeButton = within(dialog).getByRole('button', {
+			name: /close navigation menu/i,
+		});
 
-    closeButton.focus();
+		closeButton.focus();
 
-    fireEvent.keyDown(document, {
-      key: 'Tab',
-      shiftKey: true,
-    });
+		fireEvent.keyDown(document, {
+			key: 'Tab',
+			shiftKey: true,
+		});
 
-    expect(logoutButton).toHaveFocus();
-  });
+		expect(logoutButton).toHaveFocus();
+	});
 
-  it('renders all navigation links', () => {
-    render(<NavModal />);
+	it('renders all navigation links', () => {
+		render(<NavModal />);
 
-    openNavigation();
+		openNavigation();
 
-    const dialog = getDialog();
+		const dialog = getDialog();
 
-    const expectedLinks = [
-      'Dashboard',
-      'Transactions',
-      'Accounts',
-      'Budgets',
-      'Calendar',
-      'Debt',
-      'Savings',
-      'Profile',
-      'Settings',
-    ];
+		const expectedLinks = [
+			'Dashboard',
+			'Transactions',
+			'Accounts',
+			'Budgets',
+			'Calendar',
+			'Debt',
+			'Savings',
+			'Profile',
+			'Settings',
+		];
 
-    expectedLinks.forEach((label) => {
-      expect(
-        within(dialog).getByRole('link', { name: label })
-      ).toBeInTheDocument();
-    });
-  });
+		expectedLinks.forEach((label) => {
+			expect(
+				within(dialog).getByRole('link', { name: label }),
+			).toBeInTheDocument();
+		});
+	});
 
-  it('renders the logout button', () => {
-    render(<NavModal />);
+	it('renders the logout button', () => {
+		render(<NavModal />);
 
-    openNavigation();
+		openNavigation();
 
-    expect(
-      within(getDialog()).getByRole('button', { name: /logout/i })
-    ).toBeInTheDocument();
-  });
+		expect(
+			within(getDialog()).getByRole('button', {
+				name: /logout/i,
+			}),
+		).toBeInTheDocument();
+	});
 });
